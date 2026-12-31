@@ -74,6 +74,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return NAV_ITEMS.filter((item) => {
       if (item.adminOnly && user?.role !== "ADMIN") return false;
       if (item.mockOnly && !isMockMode) return false;
+      if (item.moduleKey === "savings") {
+        return enabled.includes("savings") || enabled.includes("finance");
+      }
       if (item.moduleKey && !enabled.includes(item.moduleKey)) return false;
       return true;
     });
@@ -208,6 +211,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <ShieldCheck className="size-4" />
             </Link>
           )}
+          <Link
+            href="/settings"
+            aria-label="ตั้งค่า"
+            className={cn(
+              "inline-flex items-center justify-center size-8 rounded-md hover:bg-accent hover:text-accent-foreground transition-colors",
+              pathname === "/settings" && "bg-accent text-accent-foreground"
+            )}
+          >
+            <Settings className="size-4" />
+          </Link>
           <Button
             variant="ghost"
             size="icon"
