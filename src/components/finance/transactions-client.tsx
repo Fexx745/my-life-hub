@@ -369,47 +369,47 @@ export function TransactionsClient() {
                     <div
                       key={tx.id}
                       className={cn(
-                        "flex items-center justify-between gap-3 p-3.5 hover:bg-muted/30 transition-colors",
+                        "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 p-3.5 hover:bg-muted/30 transition-colors",
                         isSelected && "bg-primary/5"
                       )}
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleSelect(tx.id)}
-                          aria-label={`เลือกรายการ ${tx.categoryName}`}
-                          className="size-4 rounded border-input accent-primary cursor-pointer shrink-0"
-                        />
-                        <div
-                          className="size-10 rounded-full flex items-center justify-center text-white shrink-0"
-                          style={{ backgroundColor: tx.categoryColor }}
-                        >
-                          <CategoryIcon name={tx.categoryIcon} className="size-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium text-sm truncate">
-                              {tx.categoryName}
-                            </span>
-                            {tx.walletName && (
-                              <Badge variant="outline" className="text-[10px]">
-                                {tx.walletName}
-                              </Badge>
+                      <div className="flex items-start sm:items-center justify-between gap-3 flex-1 min-w-0">
+                        <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleSelect(tx.id)}
+                            aria-label={`เลือกรายการ ${tx.categoryName}`}
+                            className="size-4 mt-1 sm:mt-0 rounded border-input accent-primary cursor-pointer shrink-0"
+                          />
+                          <div
+                            className="size-9 sm:size-10 rounded-full flex items-center justify-center text-white shrink-0"
+                            style={{ backgroundColor: tx.categoryColor }}
+                          >
+                            <CategoryIcon name={tx.categoryIcon} className="size-4" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-medium text-sm break-words leading-snug">
+                                {tx.categoryName}
+                              </span>
+                              {tx.walletName && (
+                                <Badge variant="outline" className="text-[10px] hidden sm:inline-flex">
+                                  {tx.walletName}
+                                </Badge>
+                              )}
+                            </div>
+                            {tx.note && (
+                              <p className="text-xs text-muted-foreground break-words mt-0.5 leading-snug">
+                                {tx.note}
+                              </p>
                             )}
                           </div>
-                          {tx.note && (
-                            <p className="text-xs text-muted-foreground truncate">
-                              {tx.note}
-                            </p>
-                          )}
                         </div>
-                      </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
                         <span
                           className={cn(
-                            "text-sm font-semibold tabular-nums",
+                            "text-sm font-semibold tabular-nums shrink-0 sm:hidden",
                             tx.type === "INCOME"
                               ? "text-emerald-600 dark:text-emerald-400"
                               : tx.type === "EXPENSE"
@@ -423,27 +423,55 @@ export function TransactionsClient() {
                               ? `-${formatTHB(tx.amount)}`
                               : formatTHB(tx.amount)}
                         </span>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-8"
-                          aria-label="แก้ไข"
-                          onClick={() => {
-                            setEditingTx(tx);
-                            setDrawerOpen(true);
-                          }}
-                        >
-                          <Pencil className="size-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-8 text-destructive hover:text-destructive"
-                          aria-label="ลบ"
-                          onClick={() => handleDelete(tx.id)}
-                        >
-                          <Trash2 className="size-3.5" />
-                        </Button>
+                      </div>
+
+                      <div className="flex items-center justify-between sm:justify-end gap-2 pl-6 sm:pl-0 shrink-0">
+                        <div className="sm:hidden">
+                          {tx.walletName && (
+                            <Badge variant="outline" className="text-[10px]">
+                              {tx.walletName}
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={cn(
+                              "text-sm font-semibold tabular-nums hidden sm:inline mr-1",
+                              tx.type === "INCOME"
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : tx.type === "EXPENSE"
+                                  ? "text-rose-600 dark:text-rose-400"
+                                  : "text-muted-foreground"
+                            )}
+                          >
+                            {tx.type === "INCOME"
+                              ? `+${formatTHB(tx.amount)}`
+                              : tx.type === "EXPENSE"
+                                ? `-${formatTHB(tx.amount)}`
+                                : formatTHB(tx.amount)}
+                          </span>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-8"
+                            aria-label="แก้ไข"
+                            onClick={() => {
+                              setEditingTx(tx);
+                              setDrawerOpen(true);
+                            }}
+                          >
+                            <Pencil className="size-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-8 text-destructive hover:text-destructive"
+                            aria-label="ลบ"
+                            onClick={() => handleDelete(tx.id)}
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </div>
                       </div>
                     </div>
                     );
