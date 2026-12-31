@@ -10,13 +10,15 @@ export async function verifyLineIdToken(
   idToken: string
 ): Promise<VerifiedLineProfile> {
   const env = getEnv();
-  if (!env.lineChannelId) {
-    throw new Error("LINE_CHANNEL_ID ยังไม่ได้ถูกตั้งค่า");
+  const liffChannelId = env.nextPublicLiffId?.split("-")[0];
+  const clientId = liffChannelId || env.lineChannelId;
+  if (!clientId) {
+    throw new Error("LINE_CHANNEL_ID หรือ NEXT_PUBLIC_LIFF_ID ยังไม่ได้ถูกตั้งค่า");
   }
 
   const body = new URLSearchParams({
     id_token: idToken,
-    client_id: env.lineChannelId,
+    client_id: clientId,
   });
 
   const res = await fetch("https://api.line.me/oauth2/v2.1/verify", {

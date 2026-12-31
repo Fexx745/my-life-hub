@@ -42,6 +42,7 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
   const [username, setUsername] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [displayName, setDisplayName] = React.useState("");
+  const [lineError, setLineError] = React.useState<string | null>(null);
 
   async function handleMockLogin(persona: "admin" | "member" | "pending" | "new") {
     setLoading(persona);
@@ -137,7 +138,8 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
   }
 
   const completeLineAuth = React.useCallback(
-    async (idToken: string) => {
+    async (idToken: string, onUnauthorized?: () => void) => {
+      setLineError(null);
       const res = await fetch("/api/auth/line", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -153,7 +155,12 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
       };
 
       if (!res.ok || !data.user) {
-        toast.error(data.error ?? "เข้าสู่ระบบด้วย LINE ไม่สำเร็จ");
+        if (res.status === 401) {
+          onUnauthorized?.();
+        }
+        const msg = data.error ?? "เข้าสู่ระบบด้วย LINE ไม่สำเร็จ";
+        setLineError(msg);
+        toast.error(msg);
         return;
       }
 
@@ -178,15 +185,27 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
           setLoading("line");
           const idToken = liff.getIDToken();
           if (idToken) {
-            await completeLineAuth(idToken);
+            await completeLineAuth(idToken, () => {
+              try {
+                liff.logout();
+              } catch {
+                // ignore
+              }
+            });
           } else {
-            toast.error(
-              "ไม่สามารถอ่าน LINE ID Token ได้ (กรุณาเปิด scope openid ใน LINE Login)"
-            );
+            const msg =
+              "ไม่สามารถอ่าน LINE ID Token ได้ (กรุณาเปิด scope openid ใน LINE Developers → LIFF)";
+            setLineError(msg);
+            toast.error(msg);
           }
         }
       } catch (err) {
         console.error("LINE LIFF init error:", err);
+        const msg =
+          err instanceof Error
+            ? `LINE LIFF init ผิดพลาด: ${err.message}`
+            : "เกิดข้อผิดพลาดขณะเริ่มต้น LINE LIFF";
+        setLineError(msg);
       } finally {
         if (active) setLoading(null);
       }
@@ -199,34 +218,45 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
 
   async function handleLineLogin() {
     if (!liffId) {
-      toast.error("ยังไม่ได้ตั้งค่า NEXT_PUBLIC_LIFF_ID");
+      const msg = "ยังไม่ได้ตั้งค่า NEXT_PUBLIC_LIFF_ID";
+      setLineError(msg);
+      toast.error(msg);
       return;
     }
 
+    setLineError(null);
     setLoading("line");
     try {
       const liff = (await import("@line/liff")).default;
       await liff.init({ liffId });
       if (!liff.isLoggedIn()) {
-        liff.login({ redirectUri: window.location.href });
+        liff.login({ redirectUri: `${window.location.origin}/login` });
         return;
       }
 
       const idToken = liff.getIDToken();
       if (!idToken) {
-        toast.error(
-          "ไม่สามารถอ่าน LINE ID Token ได้ (กรุณาเปิด scope openid ใน LINE Login)"
-        );
+        const msg =
+          "ไม่สามารถอ่าน LINE ID Token ได้ (กรุณาเปิด scope openid ใน LINE Developers → LIFF)";
+        setLineError(msg);
+        toast.error(msg);
         return;
       }
 
-      await completeLineAuth(idToken);
+      await completeLineAuth(idToken, () => {
+        try {
+          liff.logout();
+        } catch {
+          // ignore
+        }
+      });
     } catch (err) {
       console.error("LINE LIFF login error:", err);
       const msg =
         err instanceof Error
           ? err.message
           : "เกิดข้อผิดพลาดขณะเชื่อมต่อ LINE LIFF";
+      setLineError(msg);
       toast.error(msg);
     } finally {
       setLoading(null);
@@ -491,6 +521,12 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
                     )}
                     เข้าสู่ระบบด้วย LINE
                   </Button>
+
+                  {lineError && (
+                    <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive break-words">
+                      {lineError}
+                    </div>
+                  )}
                 </>
               )}
             </div>
