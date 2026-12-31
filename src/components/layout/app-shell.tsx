@@ -189,6 +189,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               โหมด Mock
             </Badge>
           )}
+          {user?.role === "ADMIN" && (
+            <Link
+              href="/admin/users"
+              aria-label="จัดการผู้ใช้"
+              className={cn(
+                "inline-flex items-center justify-center size-8 rounded-md hover:bg-accent hover:text-accent-foreground transition-colors",
+                pathname === "/admin/users" && "bg-accent text-accent-foreground"
+              )}
+            >
+              <ShieldCheck className="size-4" />
+            </Link>
+          )}
           <Button
             variant="ghost"
             size="icon"
