@@ -43,6 +43,7 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
   const [password, setPassword] = React.useState("");
   const [displayName, setDisplayName] = React.useState("");
   const [lineError, setLineError] = React.useState<string | null>(null);
+  const autoLoginAttemptedRef = React.useRef(false);
 
   async function handleMockLogin(persona: "admin" | "member" | "pending" | "new") {
     setLoading(persona);
@@ -165,15 +166,17 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
       }
 
       toast.success(`ยินดีต้อนรับ ${data.user.displayName}`);
-      router.push(data.user.status === "PENDING" ? "/pending" : "/dashboard");
-      router.refresh();
+      window.location.assign(
+        data.user.status === "PENDING" ? "/pending" : "/dashboard"
+      );
     },
-    [inviteCode, router]
+    [inviteCode]
   );
 
-  // Auto-complete LINE LIFF login if already logged in or redirected back from LINE OAuth
+  // Auto-complete LINE LIFF login once on mount if already logged in or redirected back from LINE OAuth
   React.useEffect(() => {
-    if (isMockMode || !liffId) return;
+    if (isMockMode || !liffId || autoLoginAttemptedRef.current) return;
+    autoLoginAttemptedRef.current = true;
 
     let active = true;
     (async () => {
