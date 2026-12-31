@@ -1,0 +1,367 @@
+"use client";
+
+import * as React from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { CategoryIcon } from "@/components/finance/category-icon";
+import type {
+  CategoryRecord,
+  TransactionType,
+  TransactionWithMeta,
+  WalletRecord,
+} from "@/modules/finance/finance.types";
+
+const quickAddSchema = z.object({
+  type: z.enum(["EXPENSE", "INCOME", "TRANSFER"]),
+  categoryId: z.string().min(1, "กรุณาเลือกหมวดหมู่"),
+  walletId: z.string().optional(),
+  amount: z
+    .string()
+    .min(1, "กรุณาระบุจำนวนเงิน")
+    .refine((v) => !Number.isNaN(Number(v)) && Number(v) > 0, {
+      message: "จำนวนเงินต้องมากกว่า 0",
+    }),
+  transactionDate: z.string().min(1, "กรุณาเลือกวันที่"),
+  note: z.string().max(300).optional(),
+});
+
+type QuickAddFormValues = z.infer<typeof quickAddSchema>;
+
+function getTodayBangkokDateInput(): string {
+  const now = new Date();
+  const bangkok = new Date(
+    now.toLocaleString("en-US", { timeZone: "Asia/Bangkok" })
+  );
+  const y = bangkok.getFullYear();
+  const m = String(bangkok.getMonth() + 1).padStart(2, "0");
+  const d = String(bangkok.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export const FINANCE_UPDATED_EVENT = "lifehub:finance-updated";
+
+export function dispatchFinanceUpdated() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(FINANCE_UPDATED_EVENT));
+  }
+}
+
+interface QuickAddDrawerProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  editingTransaction?: TransactionWithMeta | null;
+  onSaved?: () => void;
+}
+
+export function QuickAddDrawer({
+  open,
+  onOpenChange,
+  editingTransaction,
+  onSaved,
+}: QuickAddDrawerProps) {
+  const [categories, setCategories] = React.useState<CategoryRecord[]>([]);
+  const [wallets, setWallets] = React.useState<WalletRecord[]>([]);
+  const [loadingMeta, setLoadingMeta] = React.useState(false);
+
+  const form = useForm<QuickAddFormValues>({
+    resolver: zodResolver(quickAddSchema),
+    defaultValues: {
+      type: "EXPENSE",
+      categoryId: "",
+      walletId: "",
+      amount: "",
+      transactionDate: getTodayBangkokDateInput(),
+      note: "",
+    },
+  });
+
+  const selectedType = form.watch("type");
+  const selectedCategoryId = form.watch("categoryId");
+
+  React.useEffect(() => {
+    if (!open) return;
+    let active = true;
+    setLoadingMeta(true);
+    fetch("/api/finance/meta")
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: { categories: CategoryRecord[]; wallets: WalletRecord[] } | null
+        ) => {
+          if (!active || !data) return;
+          setCategories(data.categories);
+          setWallets(data.wallets);
+
+          if (!editingTransaction) {
+            const firstExp = data.categories.find((c) => c.type === "EXPENSE");
+            if (firstExp && !form.getValues("categoryId")) {
+              form.setValue("categoryId", firstExp.id);
+            }
+            if (data.wallets[0] && !form.getValues("walletId")) {
+              form.setValue("walletId", data.wallets[0].id);
+            }
+          }
+        }
+      )
+      .finally(() => {
+        if (active) setLoadingMeta(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [open, editingTransaction, form]);
+
+  React.useEffect(() => {
+    if (!open) return;
+    if (editingTransaction) {
+      const datePart = editingTransaction.transactionDate.slice(0, 10);
+      form.reset({
+        type: editingTransaction.type,
+        categoryId: editingTransaction.categoryId,
+        walletId: editingTransaction.walletId ?? "",
+        amount: String(Number(editingTransaction.amount)),
+        transactionDate: datePart,
+        note: editingTransaction.note ?? "",
+      });
+    } else {
+      form.reset({
+        type: "EXPENSE",
+        categoryId: categories.find((c) => c.type === "EXPENSE")?.id ?? "",
+        walletId: wallets[0]?.id ?? "",
+        amount: "",
+        transactionDate: getTodayBangkokDateInput(),
+        note: "",
+      });
+    }
+  }, [open, editingTransaction, categories, wallets, form]);
+
+  const filteredCategories = React.useMemo(() => {
+    if (selectedType === "TRANSFER") return categories;
+    return categories.filter((c) => c.type === selectedType);
+  }, [categories, selectedType]);
+
+  function handleTypeSwitch(nextType: TransactionType) {
+    form.setValue("type", nextType);
+    const matching =
+      nextType === "TRANSFER"
+        ? categories[0]
+        : categories.find((c) => c.type === nextType);
+    if (matching) {
+      form.setValue("categoryId", matching.id);
+    }
+  }
+
+  async function onSubmit(values: QuickAddFormValues) {
+    try {
+      const isoDate = `${values.transactionDate}T12:00:00+07:00`;
+      const payload = {
+        type: values.type,
+        categoryId: values.categoryId,
+        walletId: values.walletId || null,
+        amount: values.amount,
+        transactionDate: new Date(isoDate).toISOString(),
+        note: values.note || null,
+      };
+
+      const url = editingTransaction
+        ? `/api/finance/transactions/${editingTransaction.id}`
+        : "/api/finance/transactions";
+      const method = editingTransaction ? "PATCH" : "POST";
+
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        toast.error(data.error ?? "บันทึกรายการไม่สำเร็จ");
+        return;
+      }
+
+      toast.success(
+        editingTransaction
+          ? "แก้ไขรายการเรียบร้อยแล้ว"
+          : "บันทึกรายการเรียบร้อยแล้ว"
+      );
+      dispatchFinanceUpdated();
+      onSaved?.();
+      onOpenChange(false);
+    } catch {
+      toast.error("เกิดข้อผิดพลาดในการเชื่อมต่อ");
+    }
+  }
+
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange}>
+      <DrawerContent className="max-h-[92vh]">
+        <div className="mx-auto w-full max-w-md overflow-y-auto pb-8 px-4">
+          <DrawerHeader className="px-0">
+            <DrawerTitle>
+              {editingTransaction ? "แก้ไขรายการ" : "จดรายการด่วน"}
+            </DrawerTitle>
+            <DrawerDescription>
+              เลือกประเภท หมวดหมู่ และกรอกจำนวนเงินเพื่อบันทึกทันที
+            </DrawerDescription>
+          </DrawerHeader>
+
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            {/* Type selector */}
+            <div className="grid grid-cols-3 gap-1.5 rounded-lg bg-muted p-1">
+              {(
+                [
+                  { value: "EXPENSE", label: "รายจ่าย" },
+                  { value: "INCOME", label: "รายรับ" },
+                  { value: "TRANSFER", label: "โอนย้าย" },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  onClick={() => handleTypeSwitch(item.value)}
+                  className={cn(
+                    "py-2 text-sm font-medium rounded-md transition-colors",
+                    selectedType === item.value
+                      ? "bg-background text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Amount */}
+            <div className="space-y-1.5">
+              <Label htmlFor="qa-amount">จำนวนเงิน (บาท)</Label>
+              <Input
+                id="qa-amount"
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                placeholder="0.00"
+                className="text-xl font-semibold h-12"
+                {...form.register("amount")}
+              />
+              {form.formState.errors.amount && (
+                <p className="text-xs text-destructive">
+                  {form.formState.errors.amount.message}
+                </p>
+              )}
+            </div>
+
+            {/* Category grid */}
+            <div className="space-y-1.5">
+              <Label>หมวดหมู่</Label>
+              {loadingMeta ? (
+                <div className="text-xs text-muted-foreground py-2">
+                  กำลังโหลดหมวดหมู่...
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 gap-2">
+                  {filteredCategories.map((cat) => {
+                    const active = selectedCategoryId === cat.id;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => form.setValue("categoryId", cat.id)}
+                        className={cn(
+                          "flex flex-col items-center gap-1.5 p-2.5 rounded-lg border text-xs transition-colors",
+                          active
+                            ? "border-primary bg-primary/10 text-foreground font-medium"
+                            : "border-border hover:bg-muted/60 text-muted-foreground"
+                        )}
+                      >
+                        <span
+                          className="size-7 rounded-full flex items-center justify-center text-white"
+                          style={{ backgroundColor: cat.color }}
+                        >
+                          <CategoryIcon name={cat.icon} className="size-3.5" />
+                        </span>
+                        <span className="truncate w-full text-center">
+                          {cat.name}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {form.formState.errors.categoryId && (
+                <p className="text-xs text-destructive">
+                  {form.formState.errors.categoryId.message}
+                </p>
+              )}
+            </div>
+
+            {/* Wallet & Date */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="qa-wallet">กระเป๋าเงิน</Label>
+                <select
+                  id="qa-wallet"
+                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  {...form.register("walletId")}
+                >
+                  <option value="">ไม่ระบุ</option>
+                  {wallets.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="qa-date">วันที่</Label>
+                <Input
+                  id="qa-date"
+                  type="date"
+                  {...form.register("transactionDate")}
+                />
+              </div>
+            </div>
+
+            {/* Note */}
+            <div className="space-y-1.5">
+              <Label htmlFor="qa-note">หมายเหตุ (ไม่บังคับ)</Label>
+              <Textarea
+                id="qa-note"
+                rows={2}
+                placeholder="เช่น กะเพราหมูกรอบ + ชาเย็น"
+                {...form.register("note")}
+              />
+            </div>
+
+            <Button
+              type="submit"
+              className="w-full h-11"
+              disabled={form.formState.isSubmitting}
+            >
+              {form.formState.isSubmitting && (
+                <Loader2 className="size-4 mr-2 animate-spin" />
+              )}
+              {editingTransaction ? "บันทึกการแก้ไข" : "บันทึกรายการ"}
+            </Button>
+          </form>
+        </div>
+      </DrawerContent>
+    </Drawer>
+  );
+}

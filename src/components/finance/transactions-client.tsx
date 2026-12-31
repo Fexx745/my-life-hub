@@ -1,0 +1,337 @@
+"use client";
+
+import * as React from "react";
+import {
+  Search,
+  Pencil,
+  Trash2,
+  Plus,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+} from "lucide-react";
+import { toast } from "sonner";
+import {
+  formatThaiDate,
+  formatThaiMonthYear,
+  getCurrentMonthYear,
+  getPreviousMonthYear,
+} from "@/lib/date";
+import { formatTHB } from "@/lib/money";
+import { cn } from "@/lib/utils";
+import { useSession } from "@/components/providers/session-provider";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { CategoryIcon } from "@/components/finance/category-icon";
+import {
+  FINANCE_UPDATED_EVENT,
+  QuickAddDrawer,
+} from "@/components/finance/quick-add-drawer";
+import type {
+  CategoryRecord,
+  TransactionWithMeta,
+} from "@/modules/finance/finance.types";
+
+function getNextMonthYear(monthYear: string): string {
+  const [y, m] = monthYear.split("-").map(Number);
+  if (m === 12) return `${y + 1}-01`;
+  return `${y}-${String(m + 1).padStart(2, "0")}`;
+}
+
+export function TransactionsClient() {
+  const { user } = useSession();
+  const [monthYear, setMonthYear] = React.useState(() =>
+    getCurrentMonthYear(user?.billingCycleDay ?? 1)
+  );
+  const [typeFilter, setTypeFilter] = React.useState<string>("");
+  const [categoryFilter, setCategoryFilter] = React.useState<string>("");
+  const [searchQuery, setSearchQuery] = React.useState<string>("");
+
+  const [categories, setCategories] = React.useState<CategoryRecord[]>([]);
+  const [transactions, setTransactions] = React.useState<TransactionWithMeta[]>(
+    []
+  );
+  const [loading, setLoading] = React.useState(true);
+
+  const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const [editingTx, setEditingTx] = React.useState<TransactionWithMeta | null>(
+    null
+  );
+
+  const fetchTransactions = React.useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({ monthYear });
+      if (typeFilter) params.set("type", typeFilter);
+      if (categoryFilter) params.set("categoryId", categoryFilter);
+      if (searchQuery.trim()) params.set("q", searchQuery.trim());
+
+      const res = await fetch(`/api/finance/transactions?${params.toString()}`, {
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          transactions: TransactionWithMeta[];
+        };
+        setTransactions(data.transactions);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [monthYear, typeFilter, categoryFilter, searchQuery]);
+
+  React.useEffect(() => {
+    fetch("/api/finance/meta")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { categories: CategoryRecord[] } | null) => {
+        if (data) setCategories(data.categories);
+      });
+  }, []);
+
+  React.useEffect(() => {
+    fetchTransactions();
+  }, [fetchTransactions]);
+
+  React.useEffect(() => {
+    const handler = () => fetchTransactions();
+    window.addEventListener(FINANCE_UPDATED_EVENT, handler);
+    return () => window.removeEventListener(FINANCE_UPDATED_EVENT, handler);
+  }, [fetchTransactions]);
+
+  async function handleDelete(id: string) {
+    const res = await fetch(`/api/finance/transactions/${id}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) {
+      toast.error("ลบรายการไม่สำเร็จ");
+      return;
+    }
+    toast.success("ลบรายการเรียบร้อยแล้ว");
+    fetchTransactions();
+  }
+
+  // Group transactions by Thai date
+  const grouped = React.useMemo(() => {
+    const map = new Map<string, TransactionWithMeta[]>();
+    for (const tx of transactions) {
+      const key = formatThaiDate(tx.transactionDate);
+      const list = map.get(key) ?? [];
+      list.push(tx);
+      map.set(key, list);
+    }
+    return Array.from(map.entries());
+  }, [transactions]);
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">รายการรายรับ-รายจ่าย</h1>
+          <p className="text-sm text-muted-foreground">
+            รอบบิลเริ่มต้นวันที่ {user?.billingCycleDay ?? 1} ของทุกเดือน
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={() => {
+              window.location.href = `/api/finance/export?monthYear=${monthYear}`;
+            }}
+          >
+            <Download className="size-4" />
+            Export CSV
+          </Button>
+          <Button
+            size="sm"
+            className="gap-1.5"
+            onClick={() => {
+              setEditingTx(null);
+              setDrawerOpen(true);
+            }}
+          >
+            <Plus className="size-4" />
+            เพิ่มรายการ
+          </Button>
+        </div>
+      </div>
+
+      {/* Month & Filters */}
+      <Card>
+        <CardContent className="p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="เดือนก่อนหน้า"
+              onClick={() => setMonthYear(getPreviousMonthYear(monthYear))}
+            >
+              <ChevronLeft className="size-4" />
+            </Button>
+            <div className="font-semibold text-base">
+              {formatThaiMonthYear(monthYear)}
+            </div>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="เดือนถัดไป"
+              onClick={() => setMonthYear(getNextMonthYear(monthYear))}
+            >
+              <ChevronRight className="size-4" />
+            </Button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="relative">
+              <Search className="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+              <Input
+                placeholder="ค้นหาหมายเหตุหรือหมวดหมู่..."
+                className="pl-9"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+
+            <select
+              aria-label="กรองตามประเภท"
+              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm"
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+            >
+              <option value="">ทุกประเภท</option>
+              <option value="EXPENSE">รายจ่าย</option>
+              <option value="INCOME">รายรับ</option>
+              <option value="TRANSFER">โอนย้าย</option>
+            </select>
+
+            <select
+              aria-label="กรองตามหมวดหมู่"
+              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+            >
+              <option value="">ทุกหมวดหมู่</option>
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Transactions List */}
+      {loading ? (
+        <div className="space-y-3">
+          <Skeleton className="h-20 w-full rounded-xl" />
+          <Skeleton className="h-20 w-full rounded-xl" />
+          <Skeleton className="h-20 w-full rounded-xl" />
+        </div>
+      ) : grouped.length === 0 ? (
+        <Card>
+          <CardContent className="py-12 text-center text-sm text-muted-foreground">
+            ไม่พบรายการในรอบบิลนี้ ลองกดปุ่ม &ldquo;เพิ่มรายการ&rdquo; เพื่อเริ่มจดได้เลย
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-4">
+          {grouped.map(([dateLabel, items]) => (
+            <div key={dateLabel} className="space-y-2">
+              <div className="text-xs font-medium text-muted-foreground px-1">
+                {dateLabel}
+              </div>
+              <Card>
+                <CardContent className="p-0 divide-y divide-border">
+                  {items.map((tx) => (
+                    <div
+                      key={tx.id}
+                      className="flex items-center justify-between gap-3 p-3.5 hover:bg-muted/30 transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className="size-10 rounded-full flex items-center justify-center text-white shrink-0"
+                          style={{ backgroundColor: tx.categoryColor }}
+                        >
+                          <CategoryIcon name={tx.categoryIcon} className="size-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-sm truncate">
+                              {tx.categoryName}
+                            </span>
+                            {tx.walletName && (
+                              <Badge variant="outline" className="text-[10px]">
+                                {tx.walletName}
+                              </Badge>
+                            )}
+                          </div>
+                          {tx.note && (
+                            <p className="text-xs text-muted-foreground truncate">
+                              {tx.note}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={cn(
+                            "text-sm font-semibold tabular-nums",
+                            tx.type === "INCOME"
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : tx.type === "EXPENSE"
+                                ? "text-rose-600 dark:text-rose-400"
+                                : "text-muted-foreground"
+                          )}
+                        >
+                          {tx.type === "INCOME"
+                            ? `+${formatTHB(tx.amount)}`
+                            : tx.type === "EXPENSE"
+                              ? `-${formatTHB(tx.amount)}`
+                              : formatTHB(tx.amount)}
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-8"
+                          aria-label="แก้ไข"
+                          onClick={() => {
+                            setEditingTx(tx);
+                            setDrawerOpen(true);
+                          }}
+                        >
+                          <Pencil className="size-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-8 text-destructive hover:text-destructive"
+                          aria-label="ลบ"
+                          onClick={() => handleDelete(tx.id)}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <QuickAddDrawer
+        open={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        editingTransaction={editingTx}
+        onSaved={fetchTransactions}
+      />
+    </div>
+  );
+}

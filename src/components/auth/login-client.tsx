@@ -1,0 +1,502 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import {
+  ShieldCheck,
+  Users,
+  UserPlus,
+  FlaskConical,
+  Wallet,
+  Loader2,
+  KeyRound,
+  LogIn,
+} from "lucide-react";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+interface LoginClientProps {
+  isMockMode: boolean;
+  liffId?: string;
+}
+
+export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
+  const router = useRouter();
+  const [loading, setLoading] = React.useState<string | null>(null);
+  const [inviteCode, setInviteCode] = React.useState("");
+  const [newUserName, setNewUserName] = React.useState("");
+
+  // Credentials mode state
+  const [authTab, setAuthTab] = React.useState<"login" | "register">("login");
+  const [username, setUsername] = React.useState("");
+  const [password, setPassword] = React.useState("");
+  const [displayName, setDisplayName] = React.useState("");
+
+  async function handleMockLogin(persona: "admin" | "member" | "pending" | "new") {
+    setLoading(persona);
+    try {
+      const res = await fetch("/api/auth/mock-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          persona,
+          displayName: persona === "new" ? newUserName || undefined : undefined,
+          inviteCode:
+            persona === "pending" || persona === "new"
+              ? inviteCode || undefined
+              : undefined,
+        }),
+      });
+
+      const data = (await res.json()) as {
+        user?: { status: string; displayName: string };
+        error?: string;
+        inviteError?: string;
+      };
+
+      if (!res.ok || !data.user) {
+        toast.error(data.error ?? "เข้าสู่ระบบไม่สำเร็จ");
+        return;
+      }
+
+      if (data.inviteError) {
+        toast.warning(data.inviteError);
+      } else {
+        toast.success(`เข้าสู่ระบบในชื่อ ${data.user.displayName}`);
+      }
+
+      router.push(data.user.status === "PENDING" ? "/pending" : "/dashboard");
+      router.refresh();
+    } catch {
+      toast.error("เกิดข้อผิดพลาดในการเชื่อมต่อ");
+    } finally {
+      setLoading(null);
+    }
+  }
+
+  async function handleCredentialsSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading("credentials");
+    try {
+      const isRegister = authTab === "register";
+      const url = isRegister ? "/api/auth/register" : "/api/auth/login";
+      const payload = isRegister
+        ? {
+            username: username.trim(),
+            password,
+            displayName: displayName.trim(),
+            inviteCode: inviteCode.trim() || undefined,
+          }
+        : {
+            username: username.trim(),
+            password,
+          };
+
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const data = (await res.json()) as {
+        user?: { status: string; displayName: string };
+        error?: string;
+      };
+
+      if (!res.ok || !data.user) {
+        toast.error(
+          data.error ??
+            (isRegister ? "สมัครสมาชิกไม่สำเร็จ" : "เข้าสู่ระบบไม่สำเร็จ")
+        );
+        return;
+      }
+
+      toast.success(
+        isRegister
+          ? `สมัครสมาชิกสำเร็จ ยินดีต้อนรับ ${data.user.displayName}`
+          : `ยินดีต้อนรับกลับ ${data.user.displayName}`
+      );
+      router.push(data.user.status === "PENDING" ? "/pending" : "/dashboard");
+      router.refresh();
+    } catch {
+      toast.error("เกิดข้อผิดพลาดในการเชื่อมต่อ");
+    } finally {
+      setLoading(null);
+    }
+  }
+
+  const completeLineAuth = React.useCallback(
+    async (idToken: string) => {
+      const res = await fetch("/api/auth/line", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          idToken,
+          inviteCode: inviteCode || undefined,
+        }),
+      });
+
+      const data = (await res.json()) as {
+        user?: { status: string; displayName: string };
+        error?: string;
+      };
+
+      if (!res.ok || !data.user) {
+        toast.error(data.error ?? "เข้าสู่ระบบด้วย LINE ไม่สำเร็จ");
+        return;
+      }
+
+      toast.success(`ยินดีต้อนรับ ${data.user.displayName}`);
+      router.push(data.user.status === "PENDING" ? "/pending" : "/dashboard");
+      router.refresh();
+    },
+    [inviteCode, router]
+  );
+
+  // Auto-complete LINE LIFF login if already logged in or redirected back from LINE OAuth
+  React.useEffect(() => {
+    if (isMockMode || !liffId) return;
+
+    let active = true;
+    (async () => {
+      try {
+        const liff = (await import("@line/liff")).default;
+        await liff.init({ liffId });
+        if (!active) return;
+        if (liff.isLoggedIn()) {
+          setLoading("line");
+          const idToken = liff.getIDToken();
+          if (idToken) {
+            await completeLineAuth(idToken);
+          } else {
+            toast.error(
+              "ไม่สามารถอ่าน LINE ID Token ได้ (กรุณาเปิด scope openid ใน LINE Login)"
+            );
+          }
+        }
+      } catch (err) {
+        console.error("LINE LIFF init error:", err);
+      } finally {
+        if (active) setLoading(null);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [isMockMode, liffId, completeLineAuth]);
+
+  async function handleLineLogin() {
+    if (!liffId) {
+      toast.error("ยังไม่ได้ตั้งค่า NEXT_PUBLIC_LIFF_ID");
+      return;
+    }
+
+    setLoading("line");
+    try {
+      const liff = (await import("@line/liff")).default;
+      await liff.init({ liffId });
+      if (!liff.isLoggedIn()) {
+        liff.login({ redirectUri: window.location.href });
+        return;
+      }
+
+      const idToken = liff.getIDToken();
+      if (!idToken) {
+        toast.error(
+          "ไม่สามารถอ่าน LINE ID Token ได้ (กรุณาเปิด scope openid ใน LINE Login)"
+        );
+        return;
+      }
+
+      await completeLineAuth(idToken);
+    } catch (err) {
+      console.error("LINE LIFF login error:", err);
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "เกิดข้อผิดพลาดขณะเชื่อมต่อ LINE LIFF";
+      toast.error(msg);
+    } finally {
+      setLoading(null);
+    }
+  }
+
+  return (
+    <div className="min-h-screen flex items-center justify-center p-4 bg-muted/30">
+      <Card className="w-full max-w-md shadow-sm">
+        <CardHeader className="text-center space-y-3">
+          <div className="mx-auto size-12 rounded-2xl bg-primary text-primary-foreground flex items-center justify-center">
+            <Wallet className="size-6" />
+          </div>
+          <div className="space-y-1">
+            <div className="flex items-center justify-center gap-2">
+              <CardTitle className="text-2xl">My Life Hub</CardTitle>
+              {isMockMode && (
+                <Badge variant="secondary" className="gap-1">
+                  <FlaskConical className="size-3" />
+                  โหมด Mock
+                </Badge>
+              )}
+            </div>
+            <CardDescription>
+              ศูนย์รวมการเงิน โน้ต และค่ารายเดือนสำหรับคุณและกลุ่มเพื่อน
+            </CardDescription>
+          </div>
+        </CardHeader>
+
+        <CardContent className="space-y-5">
+          {isMockMode ? (
+            <>
+              <div className="space-y-2.5">
+                <Button
+                  className="w-full justify-start gap-3 h-12"
+                  disabled={loading !== null}
+                  onClick={() => handleMockLogin("admin")}
+                >
+                  {loading === "admin" ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <ShieldCheck className="size-4" />
+                  )}
+                  <div className="text-left">
+                    <div className="text-sm font-medium">ต้น (แอดมิน)</div>
+                    <div className="text-[11px] opacity-80">
+                      เข้าถึงครบทุกหน้า + จัดการผู้ใช้และ Invite Code
+                    </div>
+                  </div>
+                </Button>
+
+                <Button
+                  variant="secondary"
+                  className="w-full justify-start gap-3 h-12"
+                  disabled={loading !== null}
+                  onClick={() => handleMockLogin("member")}
+                >
+                  {loading === "member" ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Users className="size-4" />
+                  )}
+                  <div className="text-left">
+                    <div className="text-sm font-medium">
+                      มิ้นท์ (เพื่อน / สมาชิก)
+                    </div>
+                    <div className="text-[11px] text-muted-foreground">
+                      ทดสอบการใช้งานบัญชีสมาชิกทั่วไป (รอบบิลวันที่ 25)
+                    </div>
+                  </div>
+                </Button>
+              </div>
+
+              <div className="relative">
+                <div className="absolute inset-0 flex items-center">
+                  <span className="w-full border-t border-border" />
+                </div>
+                <div className="relative flex justify-center text-xs uppercase">
+                  <span className="bg-card px-2 text-muted-foreground">
+                    หรือทดลองเป็นผู้ใช้ใหม่
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-3 rounded-lg border border-border p-3.5 bg-muted/20">
+                <div className="space-y-1.5">
+                  <Label htmlFor="newUserName">ชื่อที่แสดง (ไม่บังคับ)</Label>
+                  <Input
+                    id="newUserName"
+                    placeholder="เช่น นนท์ (เพื่อนใหม่)"
+                    value={newUserName}
+                    onChange={(e) => setNewUserName(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="inviteCode">
+                    รหัสเชิญ / Invite Code (ไม่บังคับ)
+                  </Label>
+                  <Input
+                    id="inviteCode"
+                    placeholder="ลองใส่ FRIEND2026 หรือเว้นว่างเพื่อรออนุมัติ"
+                    value={inviteCode}
+                    onChange={(e) => setInviteCode(e.target.value)}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <Button
+                    variant="outline"
+                    disabled={loading !== null}
+                    onClick={() => handleMockLogin("pending")}
+                    className="gap-1.5"
+                  >
+                    {loading === "pending" ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <KeyRound className="size-4" />
+                    )}
+                    บาส (รออนุมัติ)
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={loading !== null}
+                    onClick={() => handleMockLogin("new")}
+                    className="gap-1.5"
+                  >
+                    {loading === "new" ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <UserPlus className="size-4" />
+                    )}
+                    สร้างผู้ใช้ใหม่
+                  </Button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="space-y-4">
+              {/* Tabs: Login / Register */}
+              <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+                <button
+                  type="button"
+                  onClick={() => setAuthTab("login")}
+                  className={cn(
+                    "py-2 text-sm font-medium rounded-md transition-colors",
+                    authTab === "login"
+                      ? "bg-background text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  เข้าสู่ระบบ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuthTab("register")}
+                  className={cn(
+                    "py-2 text-sm font-medium rounded-md transition-colors",
+                    authTab === "register"
+                      ? "bg-background text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  สมัครสมาชิก
+                </button>
+              </div>
+
+              <form onSubmit={handleCredentialsSubmit} className="space-y-3">
+                {authTab === "register" && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="cred-displayName">ชื่อที่แสดง</Label>
+                    <Input
+                      id="cred-displayName"
+                      placeholder="เช่น ต้น"
+                      required
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                    />
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="cred-username">ชื่อผู้ใช้ (Username)</Label>
+                  <Input
+                    id="cred-username"
+                    placeholder="ภาษาอังกฤษ/ตัวเลข เช่น ton_dev"
+                    autoComplete="username"
+                    required
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="cred-password">รหัสผ่าน</Label>
+                  <Input
+                    id="cred-password"
+                    type="password"
+                    placeholder={
+                      authTab === "register"
+                        ? "อย่างน้อย 6 ตัวอักษร"
+                        : "กรอกรหัสผ่าน"
+                    }
+                    autoComplete={
+                      authTab === "register" ? "new-password" : "current-password"
+                    }
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </div>
+
+                {authTab === "register" && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="realInviteCode">
+                      รหัสเชิญ (ถ้ามี — ผู้ใช้คนแรกไม่ต้องใส่)
+                    </Label>
+                    <Input
+                      id="realInviteCode"
+                      placeholder="กรอกรหัสเชิญ (ถ้ามี)"
+                      value={inviteCode}
+                      onChange={(e) => setInviteCode(e.target.value)}
+                    />
+                  </div>
+                )}
+
+                <Button
+                  type="submit"
+                  className="w-full h-11 gap-2"
+                  disabled={loading !== null}
+                >
+                  {loading === "credentials" ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : authTab === "register" ? (
+                    <UserPlus className="size-4" />
+                  ) : (
+                    <LogIn className="size-4" />
+                  )}
+                  {authTab === "register" ? "สมัครสมาชิก" : "เข้าสู่ระบบ"}
+                </Button>
+              </form>
+
+              {liffId && (
+                <>
+                  <div className="relative">
+                    <div className="absolute inset-0 flex items-center">
+                      <span className="w-full border-t border-border" />
+                    </div>
+                    <div className="relative flex justify-center text-xs uppercase">
+                      <span className="bg-card px-2 text-muted-foreground">
+                        หรือ
+                      </span>
+                    </div>
+                  </div>
+
+                  <Button
+                    type="button"
+                    className="w-full h-11 bg-[#06C755] hover:bg-[#05b34c] text-white"
+                    disabled={loading !== null}
+                    onClick={handleLineLogin}
+                  >
+                    {loading === "line" && (
+                      <Loader2 className="size-4 mr-2 animate-spin" />
+                    )}
+                    เข้าสู่ระบบด้วย LINE
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

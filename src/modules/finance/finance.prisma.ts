@@ -1,0 +1,306 @@
+import { getPrismaClient } from "@/lib/prisma";
+import { toMoneyString } from "@/lib/money";
+import type { FinanceRepository } from "./finance.repository";
+import type {
+  CategoryRecord,
+  CreateSubscriptionInput,
+  CreateTransactionInput,
+  MonthlyBudgetRecord,
+  SubscriptionRecord,
+  TransactionFilter,
+  TransactionRecord,
+  UpdateSubscriptionInput,
+  UpdateTransactionInput,
+  UpsertBudgetInput,
+  WalletRecord,
+} from "./finance.types";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapTransaction(t: any): TransactionRecord {
+  return {
+    id: t.id,
+    userId: t.userId,
+    categoryId: t.categoryId,
+    walletId: t.walletId ?? null,
+    type: t.type,
+    amount: toMoneyString(String(t.amount)),
+    note: t.note ?? null,
+    transactionDate:
+      t.transactionDate instanceof Date
+        ? t.transactionDate.toISOString()
+        : t.transactionDate,
+    createdAt: t.createdAt instanceof Date ? t.createdAt.toISOString() : t.createdAt,
+    updatedAt: t.updatedAt instanceof Date ? t.updatedAt.toISOString() : t.updatedAt,
+  };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapBudget(b: any): MonthlyBudgetRecord {
+  return {
+    id: b.id,
+    userId: b.userId,
+    categoryId: b.categoryId,
+    monthYear: b.monthYear,
+    limitAmount: toMoneyString(String(b.limitAmount)),
+    alerted80At:
+      b.alerted80At instanceof Date ? b.alerted80At.toISOString() : b.alerted80At ?? null,
+    alerted100At:
+      b.alerted100At instanceof Date
+        ? b.alerted100At.toISOString()
+        : b.alerted100At ?? null,
+  };
+}
+
+export class PrismaFinanceRepository implements FinanceRepository {
+  private async db() {
+    return getPrismaClient();
+  }
+
+  async listCategories(userId: string): Promise<CategoryRecord[]> {
+    const db = await this.db();
+    return db.category.findMany({
+      where: {
+        isActive: true,
+        OR: [{ userId: null }, { userId }],
+      },
+      orderBy: { name: "asc" },
+    });
+  }
+
+  async listWallets(userId: string): Promise<WalletRecord[]> {
+    const db = await this.db();
+    const rows = await db.wallet.findMany({
+      where: { userId, isActive: true },
+      orderBy: { name: "asc" },
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return rows.map((w: any) => ({
+      id: w.id,
+      userId: w.userId,
+      name: w.name,
+      initialBalance: toMoneyString(String(w.initialBalance)),
+      isActive: w.isActive,
+    }));
+  }
+
+  async listTransactions(
+    userId: string,
+    filter?: TransactionFilter
+  ): Promise<TransactionRecord[]> {
+    const db = await this.db();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const where: Record<string, any> = { userId };
+
+    if (filter?.type) where.type = filter.type;
+    if (filter?.categoryId) where.categoryId = filter.categoryId;
+    if (filter?.startDate || filter?.endDate) {
+      where.transactionDate = {};
+      if (filter.startDate) where.transactionDate.gte = new Date(filter.startDate);
+      if (filter.endDate) where.transactionDate.lte = new Date(filter.endDate);
+    }
+    if (filter?.q?.trim()) {
+      where.OR = [
+        { note: { contains: filter.q.trim(), mode: "insensitive" } },
+        { category: { name: { contains: filter.q.trim(), mode: "insensitive" } } },
+      ];
+    }
+
+    const rows = await db.transaction.findMany({
+      where,
+      orderBy: { transactionDate: "desc" },
+    });
+    return rows.map(mapTransaction);
+  }
+
+  async getTransactionById(
+    userId: string,
+    id: string
+  ): Promise<TransactionRecord | null> {
+    const db = await this.db();
+    const row = await db.transaction.findFirst({ where: { id, userId } });
+    return row ? mapTransaction(row) : null;
+  }
+
+  async createTransaction(
+    userId: string,
+    input: CreateTransactionInput
+  ): Promise<TransactionRecord> {
+    const db = await this.db();
+    const row = await db.transaction.create({
+      data: {
+        userId,
+        categoryId: input.categoryId,
+        walletId: input.walletId ?? null,
+        type: input.type,
+        amount: toMoneyString(input.amount),
+        note: input.note?.trim() || null,
+        transactionDate: new Date(input.transactionDate),
+      },
+    });
+    return mapTransaction(row);
+  }
+
+  async updateTransaction(
+    userId: string,
+    id: string,
+    input: UpdateTransactionInput
+  ): Promise<TransactionRecord | null> {
+    const db = await this.db();
+    const existing = await db.transaction.findFirst({ where: { id, userId } });
+    if (!existing) return null;
+
+    const row = await db.transaction.update({
+      where: { id },
+      data: {
+        ...(input.categoryId !== undefined ? { categoryId: input.categoryId } : {}),
+        ...(input.walletId !== undefined ? { walletId: input.walletId } : {}),
+        ...(input.type !== undefined ? { type: input.type } : {}),
+        ...(input.amount !== undefined ? { amount: toMoneyString(input.amount) } : {}),
+        ...(input.note !== undefined ? { note: input.note?.trim() || null } : {}),
+        ...(input.transactionDate !== undefined
+          ? { transactionDate: new Date(input.transactionDate) }
+          : {}),
+      },
+    });
+    return mapTransaction(row);
+  }
+
+  async deleteTransaction(userId: string, id: string): Promise<boolean> {
+    const db = await this.db();
+    const result = await db.transaction.deleteMany({ where: { id, userId } });
+    return result.count > 0;
+  }
+
+  async listBudgets(
+    userId: string,
+    monthYear: string
+  ): Promise<MonthlyBudgetRecord[]> {
+    const db = await this.db();
+    const rows = await db.monthlyBudget.findMany({
+      where: { userId, monthYear },
+    });
+    return rows.map(mapBudget);
+  }
+
+  async upsertBudget(
+    userId: string,
+    input: UpsertBudgetInput
+  ): Promise<MonthlyBudgetRecord> {
+    const db = await this.db();
+    const row = await db.monthlyBudget.upsert({
+      where: {
+        userId_categoryId_monthYear: {
+          userId,
+          categoryId: input.categoryId,
+          monthYear: input.monthYear,
+        },
+      },
+      update: {
+        limitAmount: toMoneyString(input.limitAmount),
+      },
+      create: {
+        userId,
+        categoryId: input.categoryId,
+        monthYear: input.monthYear,
+        limitAmount: toMoneyString(input.limitAmount),
+      },
+    });
+    return mapBudget(row);
+  }
+
+  async markBudgetAlerted(
+    userId: string,
+    budgetId: string,
+    level: 80 | 100
+  ): Promise<void> {
+    const db = await this.db();
+    await db.monthlyBudget.updateMany({
+      where: { id: budgetId, userId },
+      data: level === 80 ? { alerted80At: new Date() } : { alerted100At: new Date() },
+    });
+  }
+
+  async listSubscriptions(userId: string): Promise<SubscriptionRecord[]> {
+    const db = await this.db();
+    const rows = await db.subscription.findMany({
+      where: { userId },
+      orderBy: { dueDay: "asc" },
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return rows.map((s: any) => ({
+      id: s.id,
+      userId: s.userId,
+      name: s.name,
+      amount: toMoneyString(String(s.amount)),
+      dueDay: s.dueDay,
+      categoryId: s.categoryId ?? null,
+      isActive: s.isActive,
+      lastNotifiedMonth: s.lastNotifiedMonth ?? null,
+    }));
+  }
+
+  async createSubscription(
+    userId: string,
+    input: CreateSubscriptionInput
+  ): Promise<SubscriptionRecord> {
+    const db = await this.db();
+    const s = await db.subscription.create({
+      data: {
+        userId,
+        name: input.name.trim(),
+        amount: toMoneyString(input.amount),
+        dueDay: Math.min(Math.max(1, input.dueDay), 31),
+        categoryId: input.categoryId ?? null,
+      },
+    });
+    return {
+      id: s.id,
+      userId: s.userId,
+      name: s.name,
+      amount: toMoneyString(String(s.amount)),
+      dueDay: s.dueDay,
+      categoryId: s.categoryId ?? null,
+      isActive: s.isActive,
+      lastNotifiedMonth: s.lastNotifiedMonth ?? null,
+    };
+  }
+
+  async updateSubscription(
+    userId: string,
+    id: string,
+    input: UpdateSubscriptionInput
+  ): Promise<SubscriptionRecord | null> {
+    const db = await this.db();
+    const existing = await db.subscription.findFirst({ where: { id, userId } });
+    if (!existing) return null;
+    const s = await db.subscription.update({
+      where: { id },
+      data: {
+        ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+        ...(input.amount !== undefined ? { amount: toMoneyString(input.amount) } : {}),
+        ...(input.dueDay !== undefined ? { dueDay: input.dueDay } : {}),
+        ...(input.categoryId !== undefined ? { categoryId: input.categoryId } : {}),
+        ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+        ...(input.lastNotifiedMonth !== undefined
+          ? { lastNotifiedMonth: input.lastNotifiedMonth }
+          : {}),
+      },
+    });
+    return {
+      id: s.id,
+      userId: s.userId,
+      name: s.name,
+      amount: toMoneyString(String(s.amount)),
+      dueDay: s.dueDay,
+      categoryId: s.categoryId ?? null,
+      isActive: s.isActive,
+      lastNotifiedMonth: s.lastNotifiedMonth ?? null,
+    };
+  }
+
+  async deleteSubscription(userId: string, id: string): Promise<boolean> {
+    const db = await this.db();
+    const res = await db.subscription.deleteMany({ where: { id, userId } });
+    return res.count > 0;
+  }
+}

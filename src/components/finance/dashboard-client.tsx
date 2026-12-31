@@ -1,0 +1,712 @@
+"use client";
+
+import * as React from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  RotateCcw,
+  TrendingUp,
+  TrendingDown,
+  Wallet,
+  Percent,
+  AlertTriangle,
+  Plus,
+  X,
+} from "lucide-react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { toast } from "sonner";
+import {
+  formatThaiDate,
+  formatThaiMonthYear,
+  getCurrentMonthYear,
+  getPreviousMonthYear,
+} from "@/lib/date";
+import { formatTHB } from "@/lib/money";
+import { cn } from "@/lib/utils";
+import { useSession } from "@/components/providers/session-provider";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { CategoryIcon } from "@/components/finance/category-icon";
+import { FINANCE_UPDATED_EVENT } from "@/components/finance/quick-add-drawer";
+import type {
+  CategoryRecord,
+  DashboardSummary,
+} from "@/modules/finance/finance.types";
+
+function getNextMonthYear(monthYear: string): string {
+  const [y, m] = monthYear.split("-").map(Number);
+  if (m === 12) return `${y + 1}-01`;
+  return `${y}-${String(m + 1).padStart(2, "0")}`;
+}
+
+const dailyChartConfig: ChartConfig = {
+  expense: { label: "รายจ่ายรายวัน", color: "#f97316" },
+};
+
+const sixMonthChartConfig: ChartConfig = {
+  income: { label: "รายรับ", color: "#10b981" },
+  expense: { label: "รายจ่าย", color: "#f43f5e" },
+};
+
+export function DashboardClient() {
+  const { user, isMockMode, refreshSession } = useSession();
+  const [monthYear, setMonthYear] = React.useState(() =>
+    getCurrentMonthYear(user?.billingCycleDay ?? 1)
+  );
+  const [summary, setSummary] = React.useState<DashboardSummary | null>(null);
+  const [categories, setCategories] = React.useState<CategoryRecord[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [selectedCategoryId, setSelectedCategoryId] = React.useState<
+    string | null
+  >(null);
+
+  // Budget dialog state
+  const [budgetDialogOpen, setBudgetDialogOpen] = React.useState(false);
+  const [budgetCategoryId, setBudgetCategoryId] = React.useState("");
+  const [budgetAmount, setBudgetAmount] = React.useState("");
+  const [savingBudget, setSavingBudget] = React.useState(false);
+
+  const fetchDashboard = React.useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/finance/dashboard?monthYear=${monthYear}`, {
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const data = (await res.json()) as DashboardSummary;
+        setSummary(data);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [monthYear]);
+
+  React.useEffect(() => {
+    fetch("/api/finance/meta")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { categories: CategoryRecord[] } | null) => {
+        if (data) {
+          const expCats = data.categories.filter((c) => c.type === "EXPENSE");
+          setCategories(expCats);
+          if (expCats[0]) setBudgetCategoryId(expCats[0].id);
+        }
+      });
+  }, []);
+
+  React.useEffect(() => {
+    setSelectedCategoryId(null);
+    fetchDashboard();
+  }, [fetchDashboard]);
+
+  React.useEffect(() => {
+    const handler = () => fetchDashboard();
+    window.addEventListener(FINANCE_UPDATED_EVENT, handler);
+    return () => window.removeEventListener(FINANCE_UPDATED_EVENT, handler);
+  }, [fetchDashboard]);
+
+  async function handleResetMock() {
+    const res = await fetch("/api/dev/reset-mock", { method: "POST" });
+    if (res.ok) {
+      await refreshSession();
+      await fetchDashboard();
+      toast.success("รีเซ็ตข้อมูล Mock กลับเป็นค่าเริ่มต้นแล้ว");
+    }
+  }
+
+  async function handleSaveBudget(e: React.FormEvent) {
+    e.preventDefault();
+    if (!budgetCategoryId || !budgetAmount || Number(budgetAmount) <= 0) {
+      toast.error("กรุณาเลือกหมวดหมู่และระบุงบประมาณที่มากกว่า 0");
+      return;
+    }
+    setSavingBudget(true);
+    try {
+      const res = await fetch("/api/finance/budgets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          categoryId: budgetCategoryId,
+          monthYear,
+          limitAmount: budgetAmount,
+        }),
+      });
+      if (!res.ok) {
+        toast.error("บันทึกงบประมาณไม่สำเร็จ");
+        return;
+      }
+      toast.success("บันทึกงบประมาณเรียบร้อยแล้ว");
+      setBudgetDialogOpen(false);
+      setBudgetAmount("");
+      fetchDashboard();
+    } finally {
+      setSavingBudget(false);
+    }
+  }
+
+  const donutChartConfig = React.useMemo<ChartConfig>(() => {
+    const cfg: ChartConfig = {};
+    for (const slice of summary?.categoryBreakdown ?? []) {
+      cfg[slice.categoryId] = { label: slice.name, color: slice.color };
+    }
+    return cfg;
+  }, [summary]);
+
+  const filteredCategoryTransactions = React.useMemo(() => {
+    if (!selectedCategoryId || !summary) return [];
+    return summary.cycleTransactions.filter(
+      (tx) => tx.type === "EXPENSE" && tx.categoryId === selectedCategoryId
+    );
+  }, [selectedCategoryId, summary]);
+
+  const selectedCategoryName = React.useMemo(() => {
+    if (!selectedCategoryId || !summary) return null;
+    return (
+      summary.categoryBreakdown.find((c) => c.categoryId === selectedCategoryId)
+        ?.name ?? null
+    );
+  }, [selectedCategoryId, summary]);
+
+  return (
+    <div className="space-y-6">
+      {/* Header & Controls */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">ภาพรวมการเงิน</h1>
+          <p className="text-sm text-muted-foreground">
+            สวัสดีคุณ {user?.displayName} • รอบบิลวันที่{" "}
+            {user?.billingCycleDay ?? 1}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-7"
+              aria-label="เดือนก่อนหน้า"
+              onClick={() => setMonthYear(getPreviousMonthYear(monthYear))}
+            >
+              <ChevronLeft className="size-4" />
+            </Button>
+            <span className="px-2 text-sm font-medium min-w-28 text-center">
+              {formatThaiMonthYear(monthYear)}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-7"
+              aria-label="เดือนถัดไป"
+              onClick={() => setMonthYear(getNextMonthYear(monthYear))}
+            >
+              <ChevronRight className="size-4" />
+            </Button>
+          </div>
+
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={() => {
+              window.location.href = `/api/finance/export?monthYear=${monthYear}`;
+            }}
+          >
+            <Download className="size-4" />
+            Export CSV
+          </Button>
+
+          {isMockMode && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={handleResetMock}
+            >
+              <RotateCcw className="size-4" />
+              รีเซ็ต Mock
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {loading || !summary ? (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <Skeleton className="h-28 rounded-xl" />
+          <Skeleton className="h-28 rounded-xl" />
+          <Skeleton className="h-28 rounded-xl" />
+          <Skeleton className="h-28 rounded-xl" />
+        </div>
+      ) : (
+        <>
+          {/* KPI Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <Card>
+              <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
+                <CardDescription>รายรับรวม</CardDescription>
+                <TrendingUp className="size-4 text-emerald-500" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-xl sm:text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                  {formatTHB(summary.totalIncome)}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
+                <CardDescription>รายจ่ายรวม</CardDescription>
+                <TrendingDown className="size-4 text-rose-500" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-xl sm:text-2xl font-bold text-rose-600 dark:text-rose-400 tabular-nums">
+                  {formatTHB(summary.totalExpense)}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
+                <CardDescription>คงเหลือสุทธิ</CardDescription>
+                <Wallet className="size-4 text-primary" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-xl sm:text-2xl font-bold tabular-nums">
+                  {formatTHB(summary.netBalance, { showSign: true })}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
+                <CardDescription>รายจ่ายเทียบเดือนก่อน</CardDescription>
+                <Percent className="size-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div
+                  className={cn(
+                    "text-xl sm:text-2xl font-bold tabular-nums",
+                    summary.expenseChangePercent !== null &&
+                      summary.expenseChangePercent > 0
+                      ? "text-rose-600 dark:text-rose-400"
+                      : "text-emerald-600 dark:text-emerald-400"
+                  )}
+                >
+                  {summary.expenseChangePercent === null
+                    ? "—"
+                    : `${summary.expenseChangePercent > 0 ? "+" : ""}${summary.expenseChangePercent}%`}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Donut Chart + Budgets */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Donut Chart */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">สัดส่วนรายจ่ายตามหมวดหมู่</CardTitle>
+                <CardDescription>
+                  คลิกที่หมวดหมู่เพื่อดูรายการย่อยของหมวดนั้น
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {summary.categoryBreakdown.length === 0 ? (
+                  <div className="py-10 text-center text-sm text-muted-foreground">
+                    ยังไม่มีรายจ่ายในรอบบิลนี้
+                  </div>
+                ) : (
+                  <>
+                    <ChartContainer
+                      config={donutChartConfig}
+                      className="mx-auto aspect-square max-h-[240px]"
+                    >
+                      <PieChart>
+                        <ChartTooltip content={<ChartTooltipContent />} />
+                        <Pie
+                          data={summary.categoryBreakdown}
+                          dataKey="amount"
+                          nameKey="name"
+                          innerRadius={58}
+                          outerRadius={92}
+                          paddingAngle={2}
+                          onClick={(entry) => {
+                            const catId = (
+                              entry as unknown as { categoryId?: string }
+                            )?.categoryId;
+                            if (catId) {
+                              setSelectedCategoryId((prev) =>
+                                prev === catId ? null : catId
+                              );
+                            }
+                          }}
+                          className="cursor-pointer"
+                        >
+                          {summary.categoryBreakdown.map((slice) => (
+                            <Cell
+                              key={slice.categoryId}
+                              fill={slice.color}
+                              opacity={
+                                selectedCategoryId &&
+                                selectedCategoryId !== slice.categoryId
+                                  ? 0.35
+                                  : 1
+                              }
+                            />
+                          ))}
+                        </Pie>
+                      </PieChart>
+                    </ChartContainer>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      {summary.categoryBreakdown.map((slice) => (
+                        <button
+                          key={slice.categoryId}
+                          type="button"
+                          onClick={() =>
+                            setSelectedCategoryId((prev) =>
+                              prev === slice.categoryId
+                                ? null
+                                : slice.categoryId
+                            )
+                          }
+                          className={cn(
+                            "flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors",
+                            selectedCategoryId === slice.categoryId
+                              ? "border-primary bg-primary/10"
+                              : "border-border hover:bg-muted/50"
+                          )}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="size-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: slice.color }}
+                            />
+                            <span className="truncate font-medium">
+                              {slice.name}
+                            </span>
+                          </div>
+                          <span className="text-muted-foreground tabular-nums shrink-0">
+                            {slice.percent}%
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+
+                    {selectedCategoryId && (
+                      <div className="rounded-lg border border-border bg-muted/20 p-3 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold">
+                            รายการในหมวด: {selectedCategoryName} (
+                            {filteredCategoryTransactions.length})
+                          </span>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-6"
+                            onClick={() => setSelectedCategoryId(null)}
+                          >
+                            <X className="size-3.5" />
+                          </Button>
+                        </div>
+                        <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                          {filteredCategoryTransactions.map((tx) => (
+                            <div
+                              key={tx.id}
+                              className="flex items-center justify-between text-xs py-1 border-b border-border/50 last:border-0"
+                            >
+                              <div className="min-w-0">
+                                <span className="font-medium">
+                                  {tx.note || tx.categoryName}
+                                </span>
+                                <span className="text-muted-foreground ml-2">
+                                  {formatThaiDate(tx.transactionDate)}
+                                </span>
+                              </div>
+                              <span className="font-semibold tabular-nums text-rose-600 dark:text-rose-400">
+                                {formatTHB(tx.amount)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Budgets */}
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+                <div>
+                  <CardTitle className="text-base">งบประมาณรายหมวด</CardTitle>
+                  <CardDescription>
+                    แจ้งเตือนสีเหลืองเมื่อถึง 80% และสีแดงเมื่อเกิน 100%
+                  </CardDescription>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1"
+                  onClick={() => setBudgetDialogOpen(true)}
+                >
+                  <Plus className="size-3.5" />
+                  ตั้งงบ
+                </Button>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {summary.budgets.length === 0 ? (
+                  <div className="py-10 text-center text-sm text-muted-foreground">
+                    ยังไม่ได้ตั้งงบประมาณสำหรับเดือนนี้
+                  </div>
+                ) : (
+                  summary.budgets.map((b) => {
+                    const barColor =
+                      b.status === "exceeded100"
+                        ? "bg-rose-500"
+                        : b.status === "warning80"
+                          ? "bg-amber-500"
+                          : "bg-emerald-500";
+
+                    return (
+                      <div key={b.id} className="space-y-1.5">
+                        <div className="flex items-center justify-between text-sm">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="size-6 rounded-full flex items-center justify-center text-white"
+                              style={{ backgroundColor: b.categoryColor }}
+                            >
+                              <CategoryIcon
+                                name={b.categoryIcon}
+                                className="size-3"
+                              />
+                            </span>
+                            <span className="font-medium">{b.categoryName}</span>
+                            {b.status === "exceeded100" && (
+                              <Badge variant="destructive" className="text-[10px] gap-1">
+                                <AlertTriangle className="size-3" />
+                                เกินงบ
+                              </Badge>
+                            )}
+                            {b.status === "warning80" && (
+                              <Badge
+                                variant="secondary"
+                                className="text-[10px] bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                              >
+                                ใกล้เต็มงบ
+                              </Badge>
+                            )}
+                          </div>
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            {formatTHB(b.spentAmount, { decimals: 0 })} /{" "}
+                            {formatTHB(b.limitAmount, { decimals: 0 })} ({b.percent}%)
+                          </span>
+                        </div>
+                        <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                          <div
+                            className={cn("h-full rounded-full transition-all", barColor)}
+                            style={{ width: `${Math.min(b.percent, 100)}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Daily Expense + 6-Month Comparison */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">รายจ่ายรายวันในรอบบิล</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ChartContainer config={dailyChartConfig} className="h-[220px] w-full">
+                  <BarChart data={summary.dailyExpenses}>
+                    <CartesianGrid vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      tickLine={false}
+                      axisLine={false}
+                      tickMargin={6}
+                    />
+                    <YAxis tickLine={false} axisLine={false} width={45} />
+                    <ChartTooltip content={<ChartTooltipContent />} />
+                    <Bar
+                      dataKey="expense"
+                      fill="var(--color-expense)"
+                      radius={[4, 4, 0, 0]}
+                    />
+                  </BarChart>
+                </ChartContainer>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">
+                  เปรียบเทียบรายรับ vs รายจ่าย (6 เดือนล่าสุด)
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ChartContainer
+                  config={sixMonthChartConfig}
+                  className="h-[220px] w-full"
+                >
+                  <BarChart data={summary.sixMonthComparison}>
+                    <CartesianGrid vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      tickLine={false}
+                      axisLine={false}
+                      tickMargin={6}
+                    />
+                    <YAxis tickLine={false} axisLine={false} width={48} />
+                    <ChartTooltip content={<ChartTooltipContent />} />
+                    <Bar
+                      dataKey="income"
+                      fill="var(--color-income)"
+                      radius={[4, 4, 0, 0]}
+                    />
+                    <Bar
+                      dataKey="expense"
+                      fill="var(--color-expense)"
+                      radius={[4, 4, 0, 0]}
+                    />
+                  </BarChart>
+                </ChartContainer>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Top 5 Highest Expenses */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Top 5 รายการจ่ายสูงสุดในรอบบิล</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {summary.topExpenses.length === 0 ? (
+                <div className="py-6 text-center text-sm text-muted-foreground">
+                  ยังไม่มีรายการจ่ายในรอบบิลนี้
+                </div>
+              ) : (
+                <div className="divide-y divide-border">
+                  {summary.topExpenses.map((tx, idx) => (
+                    <div
+                      key={tx.id}
+                      className="flex items-center justify-between py-2.5 gap-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="text-xs font-bold text-muted-foreground w-4">
+                          #{idx + 1}
+                        </span>
+                        <div
+                          className="size-8 rounded-full flex items-center justify-center text-white shrink-0"
+                          style={{ backgroundColor: tx.categoryColor }}
+                        >
+                          <CategoryIcon
+                            name={tx.categoryIcon}
+                            className="size-3.5"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium truncate">
+                            {tx.note || tx.categoryName}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {tx.categoryName} • {formatThaiDate(tx.transactionDate)}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="text-sm font-semibold tabular-nums text-rose-600 dark:text-rose-400 shrink-0">
+                        {formatTHB(tx.amount)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      )}
+
+      {/* Upsert Budget Dialog */}
+      <Dialog open={budgetDialogOpen} onOpenChange={setBudgetDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>ตั้งงบประมาณรายเดือน</DialogTitle>
+            <DialogDescription>
+              กำหนดวงเงินรายจ่ายสำหรับเดือน {formatThaiMonthYear(monthYear)}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveBudget} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="budget-cat">หมวดหมู่รายจ่าย</Label>
+              <select
+                id="budget-cat"
+                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm"
+                value={budgetCategoryId}
+                onChange={(e) => setBudgetCategoryId(e.target.value)}
+              >
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="budget-limit">วงเงินงบประมาณ (บาท)</Label>
+              <Input
+                id="budget-limit"
+                type="number"
+                inputMode="decimal"
+                placeholder="เช่น 5000"
+                value={budgetAmount}
+                onChange={(e) => setBudgetAmount(e.target.value)}
+              />
+            </div>
+            <Button type="submit" className="w-full" disabled={savingBudget}>
+              บันทึกงบประมาณ
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
