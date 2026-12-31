@@ -22,6 +22,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -48,6 +55,40 @@ export function AdminUsersClient() {
   const [newCode, setNewCode] = React.useState("");
   const [maxUses, setMaxUses] = React.useState("5");
   const [creatingInvite, setCreatingInvite] = React.useState(false);
+
+  const [resetTarget, setResetTarget] = React.useState<UserRecord | null>(null);
+  const [resetPassword, setResetPassword] = React.useState("");
+  const [resettingPwd, setResettingPwd] = React.useState(false);
+
+  async function handleAdminResetPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!resetTarget) return;
+    if (resetPassword.length < 6) {
+      toast.error("รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร");
+      return;
+    }
+    setResettingPwd(true);
+    try {
+      const res = await fetch(
+        `/api/admin/users/${resetTarget.id}/reset-password`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ newPassword: resetPassword }),
+        }
+      );
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        toast.error(data.error ?? "รีเซ็ตรหัสผ่านไม่สำเร็จ");
+        return;
+      }
+      toast.success(`รีเซ็ตรหัสผ่านให้ ${resetTarget.displayName} เรียบร้อยแล้ว`);
+      setResetTarget(null);
+      setResetPassword("");
+    } finally {
+      setResettingPwd(false);
+    }
+  }
 
   const fetchData = React.useCallback(async () => {
     setLoading(true);
@@ -209,6 +250,18 @@ export function AdminUsersClient() {
                                 อนุมัติ
                               </Button>
                             )}
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="gap-1 h-7 text-xs"
+                                onClick={() => {
+                                  setResetTarget(u);
+                                  setResetPassword("");
+                                }}
+                              >
+                                <KeyRound className="size-3.5" />
+                                รีเซ็ตรหัส
+                              </Button>
                             {u.status !== "BANNED" && (
                               <Button
                                 size="sm"
@@ -325,6 +378,40 @@ export function AdminUsersClient() {
           </div>
         </CardContent>
       </Card>
+
+      <Dialog
+        open={resetTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setResetTarget(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              รีเซ็ตรหัสผ่าน — {resetTarget?.displayName}
+            </DialogTitle>
+            <DialogDescription>
+              ตั้งรหัสผ่านใหม่ให้ผู้ใช้คนนี้ (อย่างน้อย 6 ตัวอักษร)
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleAdminResetPassword} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="admin-reset-pwd">รหัสผ่านใหม่</Label>
+              <Input
+                id="admin-reset-pwd"
+                type="password"
+                placeholder="อย่างน้อย 6 ตัวอักษร"
+                required
+                value={resetPassword}
+                onChange={(e) => setResetPassword(e.target.value)}
+              />
+            </div>
+            <Button type="submit" className="w-full" disabled={resettingPwd}>
+              ยืนยันรีเซ็ตรหัสผ่าน
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

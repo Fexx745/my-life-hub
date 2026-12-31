@@ -9,10 +9,15 @@ export async function GET() {
   }
 
   const repo = await getFinanceRepository();
-  const [categories, wallets] = await Promise.all([
+  const [allCategories, wallets] = await Promise.all([
     repo.listCategories(user.id),
     repo.listWallets(user.id),
   ]);
+
+  const hidden = new Set(user.hiddenCategoryIds ?? []);
+  const categories = allCategories.filter(
+    (c) => !(c.userId === null && hidden.has(c.id))
+  );
 
   return NextResponse.json({ categories, wallets });
 }

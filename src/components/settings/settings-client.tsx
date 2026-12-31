@@ -77,6 +77,46 @@ export function SettingsClient() {
   );
   const [saving, setSaving] = React.useState(false);
 
+  // Change password state
+  const [currentPassword, setCurrentPassword] = React.useState("");
+  const [newPassword, setNewPassword] = React.useState("");
+  const [confirmPassword, setConfirmPassword] = React.useState("");
+  const [changingPwd, setChangingPwd] = React.useState(false);
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (newPassword.length < 6) {
+      toast.error("รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error("ยืนยันรหัสผ่านใหม่ไม่ตรงกัน");
+      return;
+    }
+    setChangingPwd(true);
+    try {
+      const res = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword: currentPassword || undefined,
+          newPassword,
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        toast.error(data.error ?? "เปลี่ยนรหัสผ่านไม่สำเร็จ");
+        return;
+      }
+      toast.success("เปลี่ยนรหัสผ่านเรียบร้อยแล้ว");
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    } finally {
+      setChangingPwd(false);
+    }
+  }
+
   function toggleModule(key: string) {
     setEnabledModules((prev) =>
       prev.includes(key) ? prev.filter((m) => m !== key) : [...prev, key]
@@ -291,6 +331,61 @@ export function SettingsClient() {
 
       {/* Personal Categories Manager */}
       <CategoriesManager />
+
+      {/* Change Password */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <KeyRound className="size-4" />
+            เปลี่ยน / ตั้งรหัสผ่าน
+          </CardTitle>
+          <CardDescription>
+            เปลี่ยนรหัสผ่านสำหรับบัญชีของคุณ (หากเคยเข้าด้วย LINE อย่างเดียว เว้นช่องรหัสผ่านเดิมว่างไว้ได้)
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleChangePassword} className="space-y-3 max-w-md">
+            <div className="space-y-1.5">
+              <Label htmlFor="pwd-current">รหัสผ่านเดิม (ถ้ามี)</Label>
+              <Input
+                id="pwd-current"
+                type="password"
+                autoComplete="current-password"
+                placeholder="กรอกรหัสผ่านเดิม"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="pwd-new">รหัสผ่านใหม่</Label>
+              <Input
+                id="pwd-new"
+                type="password"
+                autoComplete="new-password"
+                placeholder="อย่างน้อย 6 ตัวอักษร"
+                required
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="pwd-confirm">ยืนยันรหัสผ่านใหม่</Label>
+              <Input
+                id="pwd-confirm"
+                type="password"
+                autoComplete="new-password"
+                placeholder="กรอกรหัสผ่านใหม่อีกครั้ง"
+                required
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+              />
+            </div>
+            <Button type="submit" variant="outline" disabled={changingPwd}>
+              บันทึกรหัสผ่านใหม่
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
 
       {/* Mock Mode Tools */}
       {isMockMode && (

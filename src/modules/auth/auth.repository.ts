@@ -9,6 +9,7 @@ import type {
 
 export interface AuthRepository {
   findUserById(id: string): Promise<UserRecord | null>;
+  findUserWithPasswordById(id: string): Promise<UserWithPasswordRecord | null>;
   findUserByLineUserId(lineUserId: string): Promise<UserRecord | null>;
   findUserByUsername(username: string): Promise<UserWithPasswordRecord | null>;
   countUsers(): Promise<number>;
@@ -16,6 +17,9 @@ export interface AuthRepository {
   createUser(input: CreateUserInput): Promise<UserRecord>;
   updateLastLogin(userId: string): Promise<UserRecord | null>;
   updateUserStatus(userId: string, status: UserStatus): Promise<UserRecord | null>;
+  updateUserPassword(userId: string, passwordHash: string): Promise<boolean>;
+  hideSystemCategory(userId: string, categoryId: string): Promise<string[]>;
+  restoreSystemCategories(userId: string): Promise<void>;
   updateUserSettings(
     userId: string,
     input: UpdateUserSettingsInput

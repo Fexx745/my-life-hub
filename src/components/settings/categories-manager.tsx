@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Plus, Pencil, Trash2, Tags } from "lucide-react";
+import { Plus, Pencil, Trash2, Tags, X, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -56,6 +56,7 @@ const COLOR_OPTIONS = [
 
 export function CategoriesManager() {
   const [categories, setCategories] = React.useState<CategoryRecord[]>([]);
+  const [hiddenCount, setHiddenCount] = React.useState(0);
   const [loading, setLoading] = React.useState(true);
 
   const [dialogOpen, setDialogOpen] = React.useState(false);
@@ -71,8 +72,12 @@ export function CategoriesManager() {
     try {
       const res = await fetch("/api/finance/categories", { cache: "no-store" });
       if (res.ok) {
-        const data = (await res.json()) as { categories: CategoryRecord[] };
+        const data = (await res.json()) as {
+          categories: CategoryRecord[];
+          hiddenCount?: number;
+        };
         setCategories(data.categories);
+        setHiddenCount(data.hiddenCount ?? 0);
       }
     } finally {
       setLoading(false);
@@ -151,8 +156,18 @@ export function CategoriesManager() {
       toast.error(data.error ?? "ลบหมวดหมู่ไม่สำเร็จ");
       return;
     }
-    toast.success("ลบหมวดหมู่ส่วนตัวแล้ว");
+    toast.success("ลบหมวดหมู่เรียบร้อยแล้ว");
     fetchCategories();
+  }
+
+  async function handleRestoreSystem() {
+    const res = await fetch("/api/finance/categories/restore-system", {
+      method: "POST",
+    });
+    if (res.ok) {
+      toast.success("กู้คืนหมวดหมู่เริ่มต้นระบบทั้งหมดแล้ว");
+      fetchCategories();
+    }
   }
 
   const personalCategories = categories.filter((c) => c.userId !== null);
@@ -239,21 +254,43 @@ export function CategoriesManager() {
             </div>
 
             <div className="space-y-2">
-              <div className="text-xs font-medium text-muted-foreground">
-                หมวดหมู่เริ่มต้นของระบบ ({systemCategories.length})
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-medium text-muted-foreground">
+                  หมวดหมู่เริ่มต้นของระบบ ({systemCategories.length}) — กด X เพื่อซ่อนเฉพาะบัญชีคุณ
+                </div>
+                {hiddenCount > 0 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 px-2 text-xs gap-1"
+                    onClick={handleRestoreSystem}
+                  >
+                    <RotateCcw className="size-3" />
+                    กู้คืน ({hiddenCount})
+                  </Button>
+                )}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {systemCategories.map((cat) => (
                   <Badge
                     key={cat.id}
                     variant="secondary"
-                    className="gap-1.5 py-1 px-2 text-xs font-normal"
+                    className="gap-1.5 py-1 pl-2 pr-1 text-xs font-normal"
                   >
                     <span
                       className="size-2 rounded-full"
                       style={{ backgroundColor: cat.color }}
                     />
                     {cat.name}
+                    <button
+                      type="button"
+                      aria-label={`ลบหมวดหมู่ ${cat.name}`}
+                      onClick={() => handleDelete(cat.id)}
+                      className="ml-0.5 rounded-full p-0.5 hover:bg-destructive/15 hover:text-destructive transition-colors"
+                    >
+                      <X className="size-3" />
+                    </button>
                   </Badge>
                 ))}
               </div>

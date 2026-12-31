@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSessionUser } from "@/modules/auth";
+import { getAuthRepository, getSessionUser } from "@/modules/auth";
 import { getFinanceRepository } from "@/modules/finance";
 
 const updateCategorySchema = z.object({
@@ -53,12 +53,21 @@ export async function DELETE(
   const { id } = await context.params;
   const repo = await getFinanceRepository();
   const ok = await repo.deleteCategory(user.id, id);
-  if (!ok) {
-    return NextResponse.json(
-      { error: "ไม่พบหมวดหมู่ส่วนตัว หรือไม่สามารถลบหมวดหมู่ระบบได้" },
-      { status: 404 }
-    );
+  if (ok) {
+    return NextResponse.json({ ok: true, hidden: false });
   }
 
-  return NextResponse.json({ ok: true });
+  // Check if it's a system category -> hide it for this user only
+  const allCats = await repo.listCategories(user.id);
+  const targetSys = allCats.find((c) => c.id === id && c.userId === null);
+  if (targetSys) {
+    const authRepo = await getAuthRepository();
+    await authRepo.hideSystemCategory(user.id, id);
+    return NextResponse.json({ ok: true, hidden: true });
+  }
+
+  return NextResponse.json(
+    { error: "ไม่พบหมวดหมู่ที่ต้องการลบ" },
+    { status: 404 }
+  );
 }

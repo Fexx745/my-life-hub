@@ -171,6 +171,25 @@ export class MockFinanceRepository implements FinanceRepository {
     return true;
   }
 
+  async bulkUpdateTransactionDate(
+    userId: string,
+    ids: string[],
+    transactionDate: string
+  ): Promise<number> {
+    const store = getMockStore();
+    const idSet = new Set(ids);
+    const now = nowBangkok().toISOString();
+    let count = 0;
+    for (const tx of store.transactions) {
+      if (tx.userId === userId && idSet.has(tx.id)) {
+        tx.transactionDate = transactionDate;
+        tx.updatedAt = now;
+        count += 1;
+      }
+    }
+    return count;
+  }
+
   async listBudgets(
     userId: string,
     monthYear: string

@@ -23,6 +23,9 @@ function mapPrismaUser(u: any): UserRecord {
     timezone: u.timezone,
     billingCycleDay: u.billingCycleDay,
     enabledModules: Array.isArray(u.enabledModules) ? u.enabledModules : [],
+    hiddenCategoryIds: Array.isArray(u.hiddenCategoryIds)
+      ? u.hiddenCategoryIds
+      : [],
     notifyWeekly: u.notifyWeekly,
     notifyMonthly: u.notifyMonthly,
     notifyBudgetAlert: u.notifyBudgetAlert,
@@ -59,6 +62,19 @@ export class PrismaAuthRepository implements AuthRepository {
     const db = await this.db();
     const user = await db.user.findUnique({ where: { id } });
     return user ? mapPrismaUser(user) : null;
+  }
+
+  async findUserWithPasswordById(
+    id: string
+  ): Promise<UserWithPasswordRecord | null> {
+    if (!UUID_REGEX.test(id)) return null;
+    const db = await this.db();
+    const user = await db.user.findUnique({ where: { id } });
+    if (!user) return null;
+    return {
+      ...mapPrismaUser(user),
+      passwordHash: user.passwordHash ?? null,
+    };
   }
 
   async findUserByLineUserId(lineUserId: string): Promise<UserRecord | null> {
@@ -133,6 +149,46 @@ export class PrismaAuthRepository implements AuthRepository {
       data: { status },
     });
     return mapPrismaUser(user);
+  }
+
+  async updateUserPassword(
+    userId: string,
+    passwordHash: string
+  ): Promise<boolean> {
+    if (!UUID_REGEX.test(userId)) return false;
+    const db = await this.db();
+    const res = await db.user.updateMany({
+      where: { id: userId },
+      data: { passwordHash },
+    });
+    return res.count > 0;
+  }
+
+  async hideSystemCategory(
+    userId: string,
+    categoryId: string
+  ): Promise<string[]> {
+    const db = await this.db();
+    const user = await db.user.findUnique({
+      where: { id: userId },
+      select: { hiddenCategoryIds: true },
+    });
+    const set = new Set<string>(user?.hiddenCategoryIds ?? []);
+    set.add(categoryId);
+    const next = Array.from(set);
+    await db.user.update({
+      where: { id: userId },
+      data: { hiddenCategoryIds: next },
+    });
+    return next;
+  }
+
+  async restoreSystemCategories(userId: string): Promise<void> {
+    const db = await this.db();
+    await db.user.update({
+      where: { id: userId },
+      data: { hiddenCategoryIds: [] },
+    });
   }
 
   async updateUserSettings(

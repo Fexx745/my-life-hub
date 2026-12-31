@@ -20,8 +20,15 @@ export async function GET() {
   }
 
   const repo = await getFinanceRepository();
-  const categories = await repo.listCategories(user.id);
-  return NextResponse.json({ categories });
+  const allCategories = await repo.listCategories(user.id);
+  const hidden = new Set(user.hiddenCategoryIds ?? []);
+  const categories = allCategories.filter(
+    (c) => !(c.userId === null && hidden.has(c.id))
+  );
+  return NextResponse.json({
+    categories,
+    hiddenCount: hidden.size,
+  });
 }
 
 export async function POST(request: Request) {

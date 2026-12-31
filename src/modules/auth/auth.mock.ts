@@ -17,6 +17,15 @@ export class MockAuthRepository implements AuthRepository {
     return store.users.find((u) => u.id === id) ?? null;
   }
 
+  async findUserWithPasswordById(
+    id: string
+  ): Promise<UserWithPasswordRecord | null> {
+    const store = getMockStore();
+    const found = store.users.find((u) => u.id === id);
+    if (!found) return null;
+    return { ...found, passwordHash: found.passwordHash ?? null };
+  }
+
   async findUserByLineUserId(lineUserId: string): Promise<UserRecord | null> {
     const store = getMockStore();
     return store.users.find((u) => u.lineUserId === lineUserId) ?? null;
@@ -106,6 +115,36 @@ export class MockAuthRepository implements AuthRepository {
     if (!user) return null;
     user.status = status;
     return user;
+  }
+
+  async updateUserPassword(
+    userId: string,
+    passwordHash: string
+  ): Promise<boolean> {
+    const store = getMockStore();
+    const user = store.users.find((u) => u.id === userId);
+    if (!user) return false;
+    user.passwordHash = passwordHash;
+    return true;
+  }
+
+  async hideSystemCategory(
+    userId: string,
+    categoryId: string
+  ): Promise<string[]> {
+    const store = getMockStore();
+    const user = store.users.find((u) => u.id === userId);
+    if (!user) return [];
+    const set = new Set(user.hiddenCategoryIds ?? []);
+    set.add(categoryId);
+    user.hiddenCategoryIds = Array.from(set);
+    return user.hiddenCategoryIds;
+  }
+
+  async restoreSystemCategories(userId: string): Promise<void> {
+    const store = getMockStore();
+    const user = store.users.find((u) => u.id === userId);
+    if (user) user.hiddenCategoryIds = [];
   }
 
   async updateUserSettings(

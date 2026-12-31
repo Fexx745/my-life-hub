@@ -221,6 +221,20 @@ export class PrismaFinanceRepository implements FinanceRepository {
     return result.count > 0;
   }
 
+  async bulkUpdateTransactionDate(
+    userId: string,
+    ids: string[],
+    transactionDate: string
+  ): Promise<number> {
+    if (ids.length === 0) return 0;
+    const db = await this.db();
+    const result = await db.transaction.updateMany({
+      where: { id: { in: ids }, userId },
+      data: { transactionDate: new Date(transactionDate) },
+    });
+    return result.count;
+  }
+
   async listBudgets(
     userId: string,
     monthYear: string

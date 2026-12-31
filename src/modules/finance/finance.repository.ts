@@ -45,6 +45,11 @@ export interface FinanceRepository {
     input: UpdateTransactionInput
   ): Promise<TransactionRecord | null>;
   deleteTransaction(userId: string, id: string): Promise<boolean>;
+  bulkUpdateTransactionDate(
+    userId: string,
+    ids: string[],
+    transactionDate: string
+  ): Promise<number>;
   listBudgets(
     userId: string,
     monthYear: string

@@ -18,6 +18,7 @@ export interface MockUser {
   timezone: string;
   billingCycleDay: number;
   enabledModules: string[];
+  hiddenCategoryIds?: string[];
   notifyWeekly: boolean;
   notifyMonthly: boolean;
   notifyBudgetAlert: boolean;

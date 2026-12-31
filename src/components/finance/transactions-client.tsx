@@ -9,6 +9,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  CalendarDays,
+  CheckSquare,
+  Square,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -60,6 +64,62 @@ export function TransactionsClient() {
   const [editingTx, setEditingTx] = React.useState<TransactionWithMeta | null>(
     null
   );
+
+  // Bulk select & date update state
+  const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
+  const [bulkDate, setBulkDate] = React.useState("");
+  const [updatingBulk, setUpdatingBulk] = React.useState(false);
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  }
+
+  function toggleSelectDay(items: TransactionWithMeta[]) {
+    const dayIds = items.map((i) => i.id);
+    const allSelected = dayIds.every((id) => selectedIds.includes(id));
+    if (allSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !dayIds.includes(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...dayIds])));
+    }
+  }
+
+  async function handleBulkDateUpdate() {
+    if (selectedIds.length === 0 || !bulkDate) {
+      toast.error("กรุณาเลือกรายการและระบุวันที่ใหม่");
+      return;
+    }
+    setUpdatingBulk(true);
+    try {
+      const isoDate = new Date(`${bulkDate}T12:00:00+07:00`).toISOString();
+      const res = await fetch("/api/finance/transactions/bulk-date", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ids: selectedIds,
+          transactionDate: isoDate,
+        }),
+      });
+      const data = (await res.json()) as {
+        updatedCount?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        toast.error(data.error ?? "อัปเดตวันที่ไม่สำเร็จ");
+        return;
+      }
+      toast.success(
+        `อัปเดตวันที่เรียบร้อยแล้ว (${data.updatedCount ?? selectedIds.length} รายการ)`
+      );
+      setSelectedIds([]);
+      setBulkDate("");
+      fetchTransactions();
+    } finally {
+      setUpdatingBulk(false);
+    }
+  }
 
   const fetchTransactions = React.useCallback(async () => {
     setLoading(true);
@@ -225,6 +285,44 @@ export function TransactionsClient() {
         </CardContent>
       </Card>
 
+      {/* Bulk Date Update Bar */}
+      {selectedIds.length > 0 && (
+        <Card className="border-primary/40 bg-primary/5 sticky top-16 md:top-4 z-20 shadow-sm">
+          <CardContent className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <CalendarDays className="size-4 text-primary" />
+              <span>เลือกแล้ว {selectedIds.length} รายการ</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                type="date"
+                aria-label="วันที่ใหม่"
+                className="h-8 w-auto bg-background text-sm"
+                value={bulkDate}
+                onChange={(e) => setBulkDate(e.target.value)}
+              />
+              <Button
+                size="sm"
+                className="h-8"
+                disabled={updatingBulk || !bulkDate}
+                onClick={handleBulkDateUpdate}
+              >
+                อัปเดตวันที่ทั้งหมด
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-8 gap-1"
+                onClick={() => setSelectedIds([])}
+              >
+                <X className="size-3.5" />
+                ยกเลิก
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Transactions List */}
       {loading ? (
         <div className="space-y-3">
@@ -240,19 +338,49 @@ export function TransactionsClient() {
         </Card>
       ) : (
         <div className="space-y-4">
-          {grouped.map(([dateLabel, items]) => (
+          {grouped.map(([dateLabel, items]) => {
+            const allDaySelected = items.every((i) =>
+              selectedIds.includes(i.id)
+            );
+            return (
             <div key={dateLabel} className="space-y-2">
-              <div className="text-xs font-medium text-muted-foreground px-1">
-                {dateLabel}
+              <div className="flex items-center justify-between px-1">
+                <div className="text-xs font-medium text-muted-foreground">
+                  {dateLabel} ({items.length} รายการ)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => toggleSelectDay(items)}
+                  className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                >
+                  {allDaySelected ? (
+                    <CheckSquare className="size-3.5" />
+                  ) : (
+                    <Square className="size-3.5" />
+                  )}
+                  {allDaySelected ? "ยกเลิกทั้งวัน" : "เลือกทั้งวัน"}
+                </button>
               </div>
               <Card>
                 <CardContent className="p-0 divide-y divide-border">
-                  {items.map((tx) => (
+                  {items.map((tx) => {
+                    const isSelected = selectedIds.includes(tx.id);
+                    return (
                     <div
                       key={tx.id}
-                      className="flex items-center justify-between gap-3 p-3.5 hover:bg-muted/30 transition-colors"
+                      className={cn(
+                        "flex items-center justify-between gap-3 p-3.5 hover:bg-muted/30 transition-colors",
+                        isSelected && "bg-primary/5"
+                      )}
                     >
                       <div className="flex items-center gap-3 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelect(tx.id)}
+                          aria-label={`เลือกรายการ ${tx.categoryName}`}
+                          className="size-4 rounded border-input accent-primary cursor-pointer shrink-0"
+                        />
                         <div
                           className="size-10 rounded-full flex items-center justify-center text-white shrink-0"
                           style={{ backgroundColor: tx.categoryColor }}
@@ -318,11 +446,13 @@ export function TransactionsClient() {
                         </Button>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </CardContent>
               </Card>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
