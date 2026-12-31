@@ -25,13 +25,15 @@ import {
   YAxis,
 } from "recharts";
 import { toast } from "sonner";
+import Decimal from "decimal.js";
 import {
   formatThaiDate,
   formatThaiMonthYear,
   getCurrentMonthYear,
   getPreviousMonthYear,
+  toBangkok,
 } from "@/lib/date";
-import { formatTHB } from "@/lib/money";
+import { calcPercent, formatTHB, sumMoney, toDecimal, toMoneyString } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/components/providers/session-provider";
 import { Badge } from "@/components/ui/badge";
@@ -92,6 +94,7 @@ export function DashboardClient() {
   const [selectedCategoryId, setSelectedCategoryId] = React.useState<
     string | null
   >(null);
+  const [selectedDate, setSelectedDate] = React.useState<string | null>(null);
 
   // Budget dialog state
   const [budgetDialogOpen, setBudgetDialogOpen] = React.useState(false);
@@ -128,6 +131,7 @@ export function DashboardClient() {
 
   React.useEffect(() => {
     setSelectedCategoryId(null);
+    setSelectedDate(null);
     fetchDashboard();
   }, [fetchDashboard]);
 
@@ -198,6 +202,55 @@ export function DashboardClient() {
         ?.name ?? null
     );
   }, [selectedCategoryId, summary]);
+
+  const selectedDayDetails = React.useMemo(() => {
+    if (!selectedDate || !summary) return null;
+    const dayExpenses = summary.cycleTransactions
+      .filter(
+        (tx) =>
+          tx.type === "EXPENSE" &&
+          toBangkok(tx.transactionDate).format("YYYY-MM-DD") === selectedDate
+      )
+      .sort((a, b) => toDecimal(b.amount).comparedTo(toDecimal(a.amount)));
+
+    const totalDec = sumMoney(dayExpenses.map((tx) => tx.amount));
+
+    const byCatMap = new Map<
+      string,
+      { name: string; color: string; icon: string; amount: Decimal }
+    >();
+    for (const tx of dayExpenses) {
+      const existing = byCatMap.get(tx.categoryId);
+      if (existing) {
+        existing.amount = existing.amount.plus(toDecimal(tx.amount));
+      } else {
+        byCatMap.set(tx.categoryId, {
+          name: tx.categoryName,
+          color: tx.categoryColor,
+          icon: tx.categoryIcon,
+          amount: toDecimal(tx.amount),
+        });
+      }
+    }
+
+    const categories = Array.from(byCatMap.entries())
+      .map(([categoryId, info]) => ({
+        categoryId,
+        name: info.name,
+        color: info.color,
+        icon: info.icon,
+        amountStr: toMoneyString(info.amount),
+        percent: calcPercent(info.amount, totalDec),
+      }))
+      .sort((a, b) => toDecimal(b.amountStr).comparedTo(toDecimal(a.amountStr)));
+
+    return {
+      dateLabel: formatThaiDate(`${selectedDate}T12:00:00+07:00`),
+      totalStr: toMoneyString(totalDec),
+      categories,
+      transactions: dayExpenses,
+    };
+  }, [selectedDate, summary]);
 
   return (
     <div className="space-y-6">
@@ -554,8 +607,11 @@ export function DashboardClient() {
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">รายจ่ายรายวันในรอบบิล</CardTitle>
+                <CardDescription>
+                  คลิกที่แท่งกราฟเพื่อดูว่าวันนั้นหมดไปกับอะไรเยอะ
+                </CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className="space-y-4">
                 <ChartContainer config={dailyChartConfig} className="h-[220px] w-full">
                   <BarChart data={summary.dailyExpenses}>
                     <CartesianGrid vertical={false} />
@@ -569,11 +625,136 @@ export function DashboardClient() {
                     <ChartTooltip content={<ChartTooltipContent />} />
                     <Bar
                       dataKey="expense"
-                      fill="var(--color-expense)"
                       radius={[4, 4, 0, 0]}
-                    />
+                      className="cursor-pointer"
+                      onClick={(entry) => {
+                        const dateStr = (
+                          entry as unknown as { date?: string }
+                        )?.date;
+                        if (dateStr) {
+                          setSelectedDate((prev) =>
+                            prev === dateStr ? null : dateStr
+                          );
+                        }
+                      }}
+                    >
+                      {summary.dailyExpenses.map((pt) => (
+                        <Cell
+                          key={pt.date}
+                          fill={
+                            selectedDate === pt.date
+                              ? "#e11d48"
+                              : "var(--color-expense)"
+                          }
+                          opacity={
+                            selectedDate && selectedDate !== pt.date ? 0.35 : 1
+                          }
+                        />
+                      ))}
+                    </Bar>
                   </BarChart>
                 </ChartContainer>
+
+                {selectedDayDetails && (
+                  <div className="rounded-lg border border-border bg-muted/20 p-3.5 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="text-sm font-semibold">
+                          รายจ่ายวันที่ {selectedDayDetails.dateLabel}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          รวมทั้งหมด{" "}
+                          <span className="font-semibold text-rose-600 dark:text-rose-400">
+                            {formatTHB(selectedDayDetails.totalStr)}
+                          </span>{" "}
+                          ({selectedDayDetails.transactions.length} รายการ)
+                        </div>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-7"
+                        aria-label="ปิดรายละเอียดวัน"
+                        onClick={() => setSelectedDate(null)}
+                      >
+                        <X className="size-3.5" />
+                      </Button>
+                    </div>
+
+                    {selectedDayDetails.transactions.length === 0 ? (
+                      <div className="text-xs text-muted-foreground py-2">
+                        ไม่มีรายจ่ายในวันนี้
+                      </div>
+                    ) : (
+                      <>
+                        {/* Category breakdown for selected day */}
+                        <div className="space-y-2">
+                          <div className="text-[11px] font-medium text-muted-foreground">
+                            หมดไปกับหมวดไหนเยอะสุด
+                          </div>
+                          {selectedDayDetails.categories.map((cat) => (
+                            <div key={cat.categoryId} className="space-y-1">
+                              <div className="flex items-center justify-between text-xs">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span
+                                    className="size-2.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: cat.color }}
+                                  />
+                                  <span className="font-medium truncate">
+                                    {cat.name}
+                                  </span>
+                                </div>
+                                <span className="tabular-nums text-muted-foreground shrink-0">
+                                  {formatTHB(cat.amountStr)} ({cat.percent}%)
+                                </span>
+                              </div>
+                              <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                                <div
+                                  className="h-full rounded-full"
+                                  style={{
+                                    width: `${Math.min(cat.percent, 100)}%`,
+                                    backgroundColor: cat.color,
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Itemized expenses for selected day */}
+                        <div className="space-y-1.5 pt-2 border-t border-border/60 max-h-48 overflow-y-auto">
+                          <div className="text-[11px] font-medium text-muted-foreground">
+                            รายการทั้งหมด (เรียงจากสูงสุด)
+                          </div>
+                          {selectedDayDetails.transactions.map((tx) => (
+                            <div
+                              key={tx.id}
+                              className="flex items-center justify-between gap-2 text-xs py-1"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className="size-5 rounded-full flex items-center justify-center text-white shrink-0"
+                                  style={{ backgroundColor: tx.categoryColor }}
+                                >
+                                  <CategoryIcon
+                                    name={tx.categoryIcon}
+                                    className="size-3"
+                                  />
+                                </span>
+                                <span className="truncate">
+                                  {tx.note || tx.categoryName}
+                                </span>
+                              </div>
+                              <span className="font-semibold tabular-nums text-rose-600 dark:text-rose-400 shrink-0">
+                                {formatTHB(tx.amount)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
               </CardContent>
             </Card>
 
