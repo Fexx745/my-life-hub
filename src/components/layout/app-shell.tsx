@@ -7,6 +7,7 @@ import { useTheme } from "next-themes";
 import {
   LayoutDashboard,
   ArrowLeftRight,
+  PiggyBank,
   StickyNote,
   CalendarClock,
   Settings,
@@ -38,6 +39,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "ภาพรวม", icon: LayoutDashboard, moduleKey: "finance" },
   { href: "/transactions", label: "รายการ", icon: ArrowLeftRight, moduleKey: "finance" },
+  { href: "/savings", label: "เงินเก็บ", icon: PiggyBank, moduleKey: "savings" },
   { href: "/notes", label: "โน้ต", icon: StickyNote, moduleKey: "notes" },
   {
     href: "/subscriptions",
@@ -63,7 +65,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [quickAddOpen, setQuickAddOpen] = React.useState(false);
 
   const visibleNavItems = React.useMemo(() => {
-    const enabled = user?.enabledModules ?? ["finance", "notes", "subscriptions"];
+    const enabled = user?.enabledModules ?? [
+      "finance",
+      "savings",
+      "notes",
+      "subscriptions",
+    ];
     return NAV_ITEMS.filter((item) => {
       if (item.adminOnly && user?.role !== "ADMIN") return false;
       if (item.mockOnly && !isMockMode) return false;

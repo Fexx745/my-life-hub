@@ -6,7 +6,7 @@ const updateSettingsSchema = z.object({
   displayName: z.string().trim().min(1).max(60).optional(),
   billingCycleDay: z.coerce.number().int().min(1).max(28).optional(),
   enabledModules: z
-    .array(z.enum(["finance", "notes", "subscriptions"]))
+    .array(z.enum(["finance", "savings", "notes", "subscriptions"]))
     .optional(),
   notifyWeekly: z.boolean().optional(),
   notifyMonthly: z.boolean().optional(),

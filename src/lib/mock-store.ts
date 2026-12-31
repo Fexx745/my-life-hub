@@ -118,6 +118,18 @@ export interface MockLineMessage {
   createdAt: string;
 }
 
+export interface MockSavingEntry {
+  id: string;
+  userId: string;
+  monthYear: string;
+  title: string;
+  amount: string;
+  note: string | null;
+  savedDate: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface MockStore {
   users: MockUser[];
   inviteCodes: MockInviteCode[];
@@ -127,6 +139,7 @@ export interface MockStore {
   monthlyBudgets: MockMonthlyBudget[];
   subscriptions: MockSubscription[];
   notes: MockNote[];
+  savingEntries: MockSavingEntry[];
   notificationLogs: MockNotificationLog[];
   sentMessages: MockLineMessage[];
 }
@@ -151,7 +164,7 @@ function createInitialMockStore(): MockStore {
       currency: "THB",
       timezone: "Asia/Bangkok",
       billingCycleDay: 1,
-      enabledModules: ["finance", "notes", "subscriptions"],
+      enabledModules: ["finance", "savings", "notes", "subscriptions"],
       notifyWeekly: true,
       notifyMonthly: true,
       notifyBudgetAlert: true,
@@ -187,7 +200,7 @@ function createInitialMockStore(): MockStore {
       currency: "THB",
       timezone: "Asia/Bangkok",
       billingCycleDay: 1,
-      enabledModules: ["finance", "notes", "subscriptions"],
+      enabledModules: ["finance", "savings", "notes", "subscriptions"],
       notifyWeekly: true,
       notifyMonthly: true,
       notifyBudgetAlert: true,
@@ -699,6 +712,37 @@ function createInitialMockStore(): MockStore {
     },
   ];
 
+  const savingEntries: MockSavingEntry[] = [];
+  for (let m = 5; m >= 0; m--) {
+    const monthBase = now.subtract(m, "month");
+    const my = monthBase.format("YYYY-MM");
+    const dIso = monthBase.date(Math.min(2, monthBase.daysInMonth())).toISOString();
+    savingEntries.push({
+      id: `sav-${m}-1`,
+      userId: "user-admin-1",
+      monthYear: my,
+      title: "ออมประจำเดือน (บัญชีออมทรัพย์)",
+      amount: m === 0 ? "8000.00" : "7000.00",
+      note: "หักเก็บทันทีหลังเงินเดือนออก",
+      savedDate: dIso,
+      createdAt: dIso,
+      updatedAt: dIso,
+    });
+    if (m % 2 === 0) {
+      savingEntries.push({
+        id: `sav-${m}-2`,
+        userId: "user-admin-1",
+        monthYear: my,
+        title: "DCA กองทุนดัชนี",
+        amount: "3000.00",
+        note: "ลงทุนระยะยาว",
+        savedDate: dIso,
+        createdAt: dIso,
+        updatedAt: dIso,
+      });
+    }
+  }
+
   return {
     users,
     inviteCodes,
@@ -708,6 +752,7 @@ function createInitialMockStore(): MockStore {
     monthlyBudgets,
     subscriptions,
     notes,
+    savingEntries,
     notificationLogs,
     sentMessages,
   };
