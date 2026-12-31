@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { isMockMode } from "@/lib/env";
 import { getAuthRepository, setSessionCookie } from "@/modules/auth";
+import { verifyLineIdToken } from "@/modules/auth/line-auth.service";
 import { hashPassword } from "@/modules/auth/password";
 
 const registerSchema = z.object({
@@ -9,7 +11,10 @@ const registerSchema = z.object({
     .trim()
     .min(3, "ชื่อผู้ใช้ต้องมีอย่างน้อย 3 ตัวอักษร")
     .max(32, "ชื่อผู้ใช้ต้องไม่เกิน 32 ตัวอักษร")
-    .regex(/^[a-zA-Z0-9_.-]+$/, "ชื่อผู้ใช้ใช้ได้เฉพาะตัวอักษรภาษาอังกฤษ ตัวเลข และ _ . -"),
+    .regex(
+      /^[a-zA-Z0-9_.-]+$/,
+      "ชื่อผู้ใช้ใช้ได้เฉพาะตัวอักษรภาษาอังกฤษ ตัวเลข และ _ . -"
+    ),
   password: z
     .string()
     .min(6, "รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร")
@@ -20,6 +25,7 @@ const registerSchema = z.object({
     .min(1, "กรุณาระบุชื่อที่แสดง")
     .max(60),
   inviteCode: z.string().trim().optional(),
+  lineIdToken: z.string().min(1).optional(),
 });
 
 export async function POST(request: Request) {
@@ -43,11 +49,35 @@ export async function POST(request: Request) {
     );
   }
 
+  let lineUserId: string | null = null;
+  let avatarUrl: string | null = null;
+
+  if (parsed.data.lineIdToken && !isMockMode()) {
+    try {
+      const profile = await verifyLineIdToken(parsed.data.lineIdToken);
+      const existingLine = await repo.findUserByLineUserId(profile.lineUserId);
+      if (existingLine) {
+        return NextResponse.json(
+          { error: "บัญชี LINE นี้ถูกผูกกับผู้ใช้อื่นแล้ว กรุณากดเข้าสู่ระบบด้วย LINE" },
+          { status: 409 }
+        );
+      }
+      lineUserId = profile.lineUserId;
+      avatarUrl = profile.avatarUrl;
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "ยืนยันโทเค็น LINE ไม่สำเร็จ";
+      return NextResponse.json({ error: message }, { status: 401 });
+    }
+  }
+
   const isFirstUser = (await repo.countUsers()) === 0;
   let user = await repo.createUser({
     username: normalizedUsername,
     passwordHash: hashPassword(parsed.data.password),
     displayName: parsed.data.displayName,
+    lineUserId,
+    avatarUrl,
     role: isFirstUser ? "ADMIN" : "MEMBER",
     status: isFirstUser ? "ACTIVE" : "PENDING",
   });

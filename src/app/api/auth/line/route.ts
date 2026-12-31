@@ -32,16 +32,13 @@ export async function POST(request: Request) {
 
     let user = await repo.findUserByLineUserId(profile.lineUserId);
     if (!user) {
-      const isFirstUser = (await repo.countUsers()) === 0;
-      user = await repo.createUser({
-        lineUserId: profile.lineUserId,
-        displayName: profile.displayName,
-        avatarUrl: profile.avatarUrl,
-        role: isFirstUser ? "ADMIN" : "MEMBER",
-        status: isFirstUser ? "ACTIVE" : "PENDING",
+      return NextResponse.json({
+        needsRegistration: true,
+        lineProfile: {
+          displayName: profile.displayName,
+          avatarUrl: profile.avatarUrl,
+        },
       });
-    } else {
-      await repo.updateLastLogin(user.id);
     }
 
     if (user.status === "BANNED") {
@@ -50,6 +47,8 @@ export async function POST(request: Request) {
         { status: 403 }
       );
     }
+
+    await repo.updateLastLogin(user.id);
 
     if (parsed.data.inviteCode && user.status === "PENDING") {
       const redeemed = await repo.redeemInviteCode(

@@ -43,6 +43,12 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
   const [password, setPassword] = React.useState("");
   const [displayName, setDisplayName] = React.useState("");
   const [lineError, setLineError] = React.useState<string | null>(null);
+  const [linkedLineToken, setLinkedLineToken] = React.useState<string | null>(
+    null
+  );
+  const [linkedLineName, setLinkedLineName] = React.useState<string | null>(
+    null
+  );
   const autoLoginAttemptedRef = React.useRef(false);
 
   async function handleMockLogin(persona: "admin" | "member" | "pending" | "new") {
@@ -99,6 +105,7 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
             password,
             displayName: displayName.trim(),
             inviteCode: inviteCode.trim() || undefined,
+            lineIdToken: linkedLineToken || undefined,
           }
         : {
             username: username.trim(),
@@ -129,8 +136,9 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
           ? `สมัครสมาชิกสำเร็จ ยินดีต้อนรับ ${data.user.displayName}`
           : `ยินดีต้อนรับกลับ ${data.user.displayName}`
       );
-      router.push(data.user.status === "PENDING" ? "/pending" : "/dashboard");
-      router.refresh();
+      window.location.assign(
+        data.user.status === "PENDING" ? "/pending" : "/dashboard"
+      );
     } catch {
       toast.error("เกิดข้อผิดพลาดในการเชื่อมต่อ");
     } finally {
@@ -152,8 +160,21 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
 
       const data = (await res.json()) as {
         user?: { status: string; displayName: string };
+        needsRegistration?: boolean;
+        lineProfile?: { displayName: string; avatarUrl: string | null };
         error?: string;
       };
+
+      if (res.ok && data.needsRegistration) {
+        setLinkedLineToken(idToken);
+        setLinkedLineName(data.lineProfile?.displayName ?? "บัญชี LINE");
+        setDisplayName((prev) => prev || data.lineProfile?.displayName || "");
+        setAuthTab("register");
+        toast.info(
+          "เชื่อมต่อบัญชี LINE แล้ว กรุณาตั้งชื่อผู้ใช้และรหัสผ่านเพื่อสมัครสมาชิก"
+        );
+        return;
+      }
 
       if (!res.ok || !data.user) {
         if (res.status === 401) {
@@ -426,6 +447,12 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
               </div>
 
               <form onSubmit={handleCredentialsSubmit} className="space-y-3">
+                {authTab === "register" && linkedLineToken && (
+                  <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
+                    เชื่อมต่อกับ LINE ({linkedLineName}) แล้ว — ตั้งชื่อผู้ใช้และรหัสผ่านเพื่อสมัครสมาชิกและบันทึก LINE ID
+                  </div>
+                )}
+
                 {authTab === "register" && (
                   <div className="space-y-1.5">
                     <Label htmlFor="cred-displayName">ชื่อที่แสดง</Label>
