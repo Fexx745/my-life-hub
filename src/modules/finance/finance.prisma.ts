@@ -3,12 +3,14 @@ import { toMoneyString } from "@/lib/money";
 import type { FinanceRepository } from "./finance.repository";
 import type {
   CategoryRecord,
+  CreateCategoryInput,
   CreateSubscriptionInput,
   CreateTransactionInput,
   MonthlyBudgetRecord,
   SubscriptionRecord,
   TransactionFilter,
   TransactionRecord,
+  UpdateCategoryInput,
   UpdateSubscriptionInput,
   UpdateTransactionInput,
   UpsertBudgetInput,
@@ -65,6 +67,54 @@ export class PrismaFinanceRepository implements FinanceRepository {
       },
       orderBy: { name: "asc" },
     });
+  }
+
+  async createCategory(
+    userId: string,
+    input: CreateCategoryInput
+  ): Promise<CategoryRecord> {
+    const db = await this.db();
+    return db.category.create({
+      data: {
+        userId,
+        name: input.name.trim(),
+        type: input.type,
+        icon: input.icon,
+        color: input.color,
+        isActive: true,
+      },
+    });
+  }
+
+  async updateCategory(
+    userId: string,
+    id: string,
+    input: UpdateCategoryInput
+  ): Promise<CategoryRecord | null> {
+    const db = await this.db();
+    const existing = await db.category.findFirst({
+      where: { id, userId, isActive: true },
+    });
+    if (!existing) return null;
+
+    return db.category.update({
+      where: { id },
+      data: {
+        ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+        ...(input.type !== undefined ? { type: input.type } : {}),
+        ...(input.icon !== undefined ? { icon: input.icon } : {}),
+        ...(input.color !== undefined ? { color: input.color } : {}),
+      },
+    });
+  }
+
+  async deleteCategory(userId: string, id: string): Promise<boolean> {
+    const db = await this.db();
+    const res = await db.category.updateMany({
+      where: { id, userId, isActive: true },
+      data: { isActive: false },
+    });
+    return res.count > 0;
   }
 
   async listWallets(userId: string): Promise<WalletRecord[]> {

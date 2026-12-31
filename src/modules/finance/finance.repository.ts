@@ -1,11 +1,13 @@
 import type {
   CategoryRecord,
+  CreateCategoryInput,
   CreateSubscriptionInput,
   CreateTransactionInput,
   MonthlyBudgetRecord,
   SubscriptionRecord,
   TransactionFilter,
   TransactionRecord,
+  UpdateCategoryInput,
   UpdateSubscriptionInput,
   UpdateTransactionInput,
   UpsertBudgetInput,
@@ -14,6 +16,16 @@ import type {
 
 export interface FinanceRepository {
   listCategories(userId: string): Promise<CategoryRecord[]>;
+  createCategory(
+    userId: string,
+    input: CreateCategoryInput
+  ): Promise<CategoryRecord>;
+  updateCategory(
+    userId: string,
+    id: string,
+    input: UpdateCategoryInput
+  ): Promise<CategoryRecord | null>;
+  deleteCategory(userId: string, id: string): Promise<boolean>;
   listWallets(userId: string): Promise<WalletRecord[]>;
   listTransactions(
     userId: string,

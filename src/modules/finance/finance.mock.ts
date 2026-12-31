@@ -5,12 +5,14 @@ import { toMoneyString } from "@/lib/money";
 import type { FinanceRepository } from "./finance.repository";
 import type {
   CategoryRecord,
+  CreateCategoryInput,
   CreateSubscriptionInput,
   CreateTransactionInput,
   MonthlyBudgetRecord,
   SubscriptionRecord,
   TransactionFilter,
   TransactionRecord,
+  UpdateCategoryInput,
   UpdateSubscriptionInput,
   UpdateTransactionInput,
   UpsertBudgetInput,
@@ -23,6 +25,51 @@ export class MockFinanceRepository implements FinanceRepository {
     return store.categories.filter(
       (c) => c.isActive && (c.userId === null || c.userId === userId)
     );
+  }
+
+  async createCategory(
+    userId: string,
+    input: CreateCategoryInput
+  ): Promise<CategoryRecord> {
+    const store = getMockStore();
+    const cat: CategoryRecord = {
+      id: `cat-u-${randomUUID().slice(0, 8)}`,
+      userId,
+      name: input.name.trim(),
+      type: input.type,
+      icon: input.icon,
+      color: input.color,
+      isActive: true,
+    };
+    store.categories.push(cat);
+    return cat;
+  }
+
+  async updateCategory(
+    userId: string,
+    id: string,
+    input: UpdateCategoryInput
+  ): Promise<CategoryRecord | null> {
+    const store = getMockStore();
+    const cat = store.categories.find(
+      (c) => c.id === id && c.userId === userId && c.isActive
+    );
+    if (!cat) return null;
+    if (input.name !== undefined) cat.name = input.name.trim();
+    if (input.type !== undefined) cat.type = input.type;
+    if (input.icon !== undefined) cat.icon = input.icon;
+    if (input.color !== undefined) cat.color = input.color;
+    return cat;
+  }
+
+  async deleteCategory(userId: string, id: string): Promise<boolean> {
+    const store = getMockStore();
+    const cat = store.categories.find(
+      (c) => c.id === id && c.userId === userId && c.isActive
+    );
+    if (!cat) return false;
+    cat.isActive = false;
+    return true;
   }
 
   async listWallets(userId: string): Promise<WalletRecord[]> {

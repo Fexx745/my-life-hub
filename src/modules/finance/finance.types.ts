@@ -82,6 +82,20 @@ export interface UpsertBudgetInput {
   limitAmount: string;
 }
 
+export interface CreateCategoryInput {
+  name: string;
+  type: CategoryType;
+  icon: string;
+  color: string;
+}
+
+export interface UpdateCategoryInput {
+  name?: string;
+  type?: CategoryType;
+  icon?: string;
+  color?: string;
+}
+
 export interface SubscriptionRecord {
   id: string;
   userId: string;

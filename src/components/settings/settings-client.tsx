@@ -26,6 +26,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { CategoriesManager } from "@/components/settings/categories-manager";
 import type { UserRecord } from "@/modules/auth/auth.types";
 
 const MODULE_OPTIONS = [
@@ -287,6 +288,9 @@ export function SettingsClient() {
           บันทึกการตั้งค่า
         </Button>
       </form>
+
+      {/* Personal Categories Manager */}
+      <CategoriesManager />
 
       {/* Mock Mode Tools */}
       {isMockMode && (
