@@ -125,7 +125,7 @@ export class PrismaFinanceRepository implements FinanceRepository {
     const rows = await db.wallet.findMany({
       where: {
         isActive: true,
-        OR: [{ userId: null }, { userId }],
+        userId,
       },
       orderBy: { name: "asc" },
     });

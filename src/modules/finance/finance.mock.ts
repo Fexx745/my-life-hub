@@ -77,7 +77,7 @@ export class MockFinanceRepository implements FinanceRepository {
   async listWallets(userId: string): Promise<WalletRecord[]> {
     const store = getMockStore();
     return store.wallets
-      .filter((w) => w.isActive && (w.userId === null || w.userId === userId))
+      .filter((w) => w.isActive && w.userId === userId)
       .map((w) => ({
         ...w,
         color: w.color ?? null,
