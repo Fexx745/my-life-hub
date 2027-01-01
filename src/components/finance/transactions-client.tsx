@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Decimal from "decimal.js";
 import {
   Search,
   Pencil,
@@ -11,12 +12,15 @@ import {
   Download,
   CalendarDays,
   CheckSquare,
+  Clock,
   Square,
+  Users,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   formatThaiDate,
+  formatThaiDateTime,
   formatThaiMonthYear,
   getCurrentMonthYear,
   getPreviousMonthYear,
@@ -27,7 +31,15 @@ import { useSession } from "@/components/providers/session-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CategoryIcon } from "@/components/finance/category-icon";
 import {
@@ -37,6 +49,7 @@ import {
 import type {
   CategoryRecord,
   TransactionWithMeta,
+  WalletRecord,
 } from "@/modules/finance/finance.types";
 
 function getNextMonthYear(monthYear: string): string {
@@ -55,6 +68,7 @@ export function TransactionsClient() {
   const [searchQuery, setSearchQuery] = React.useState<string>("");
 
   const [categories, setCategories] = React.useState<CategoryRecord[]>([]);
+  const [wallets, setWallets] = React.useState<WalletRecord[]>([]);
   const [transactions, setTransactions] = React.useState<TransactionWithMeta[]>(
     []
   );
@@ -64,6 +78,99 @@ export function TransactionsClient() {
   const [editingTx, setEditingTx] = React.useState<TransactionWithMeta | null>(
     null
   );
+
+  // Reimburse / Split-bill dialog state
+  const [reimburseTx, setReimburseTx] =
+    React.useState<TransactionWithMeta | null>(null);
+  const [reimburseMode, setReimburseMode] = React.useState<
+    "reduce_expense" | "add_income"
+  >("reduce_expense");
+  const [reimburseAmount, setReimburseAmount] = React.useState("");
+  const [reimburseCategoryId, setReimburseCategoryId] = React.useState("");
+  const [reimburseWalletId, setReimburseWalletId] = React.useState("");
+  const [reimburseNote, setReimburseNote] = React.useState("");
+  const [customSplitPeople, setCustomSplitPeople] = React.useState("");
+  const [submittingReimburse, setSubmittingReimburse] = React.useState(false);
+
+  const incomeCategories = React.useMemo(
+    () => categories.filter((c) => c.type === "INCOME"),
+    [categories]
+  );
+
+  function openReimburseDialog(tx: TransactionWithMeta) {
+    const half = new Decimal(tx.amount).div(2).toDecimalPlaces(2).toFixed(2);
+    const defaultIncCat =
+      incomeCategories.find(
+        (c) => c.name.includes("คืน") || c.name.includes("โอน")
+      ) ??
+      incomeCategories.find((c) => c.name.includes("อื่นๆ")) ??
+      incomeCategories[0];
+    setReimburseTx(tx);
+    setReimburseMode("reduce_expense");
+    setReimburseAmount(half.replace(/\.00$/, ""));
+    setReimburseCategoryId(defaultIncCat?.id ?? "");
+    setReimburseWalletId(tx.walletId ?? wallets[0]?.id ?? "");
+    setReimburseNote("");
+    setCustomSplitPeople("2");
+  }
+
+  function applySplitPreset(people: number) {
+    if (!reimburseTx || !Number.isFinite(people) || people < 2) return;
+    setCustomSplitPeople(String(people));
+    // Friend(s) pay back (people - 1) / people of the total bill
+    const friendShare = new Decimal(reimburseTx.amount)
+      .times(people - 1)
+      .div(people)
+      .toDecimalPlaces(2);
+    setReimburseAmount(friendShare.toFixed(2).replace(/\.00$/, ""));
+  }
+
+  async function handleSubmitReimburse(e: React.FormEvent) {
+    e.preventDefault();
+    if (!reimburseTx) return;
+    if (!reimburseAmount || Number(reimburseAmount) <= 0) {
+      toast.error("กรุณาระบุยอดที่เพื่อนโอนคืนที่มากกว่า 0");
+      return;
+    }
+
+    setSubmittingReimburse(true);
+    try {
+      const res = await fetch(
+        `/api/finance/transactions/${reimburseTx.id}/reimburse`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode: reimburseMode,
+            amount: reimburseAmount,
+            categoryId:
+              reimburseMode === "add_income"
+                ? reimburseCategoryId || undefined
+                : undefined,
+            walletId:
+              reimburseMode === "add_income"
+                ? reimburseWalletId || null
+                : undefined,
+            note: reimburseNote.trim() || undefined,
+          }),
+        }
+      );
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        toast.error(data.error ?? "บันทึกยอดโอนคืนไม่สำเร็จ");
+        return;
+      }
+      toast.success(
+        reimburseMode === "reduce_expense"
+          ? "หักยอดโอนคืนจากบิลนี้เรียบร้อยแล้ว"
+          : "บันทึกรายรับจากเพื่อนโอนคืนเรียบร้อยแล้ว"
+      );
+      setReimburseTx(null);
+      fetchTransactions();
+    } finally {
+      setSubmittingReimburse(false);
+    }
+  }
 
   // Bulk select & date update state
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
@@ -146,9 +253,16 @@ export function TransactionsClient() {
   React.useEffect(() => {
     fetch("/api/finance/meta")
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { categories: CategoryRecord[] } | null) => {
-        if (data) setCategories(data.categories);
-      });
+      .then(
+        (
+          data: { categories: CategoryRecord[]; wallets: WalletRecord[] } | null
+        ) => {
+          if (data) {
+            setCategories(data.categories);
+            setWallets(data.wallets ?? []);
+          }
+        }
+      );
   }, []);
 
   React.useEffect(() => {
@@ -404,6 +518,10 @@ export function TransactionsClient() {
                                 {tx.note}
                               </p>
                             )}
+                            <p className="text-[11px] text-muted-foreground/80 mt-1 flex items-center gap-1">
+                              <Clock className="size-3 shrink-0" />
+                              <span>บันทึกเมื่อ {formatThaiDateTime(tx.createdAt)}</span>
+                            </p>
                           </div>
                         </div>
 
@@ -450,6 +568,18 @@ export function TransactionsClient() {
                                 ? `-${formatTHB(tx.amount)}`
                                 : formatTHB(tx.amount)}
                           </span>
+                          {tx.type === "EXPENSE" && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="size-8 text-primary"
+                              aria-label="เพื่อนโอนคืน / หารบิล"
+                              title="เพื่อนโอนคืน / หารบิล"
+                              onClick={() => openReimburseDialog(tx)}
+                            >
+                              <Users className="size-3.5" />
+                            </Button>
+                          )}
                           <Button
                             variant="ghost"
                             size="icon"
@@ -490,6 +620,203 @@ export function TransactionsClient() {
         editingTransaction={editingTx}
         onSaved={fetchTransactions}
       />
+
+      {/* Reimburse / Split-bill Dialog */}
+      <Dialog
+        open={reimburseTx !== null}
+        onOpenChange={(open) => {
+          if (!open) setReimburseTx(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>เพื่อนโอนคืน / หารบิล</DialogTitle>
+            <DialogDescription>
+              บิลเดิม: <strong>{reimburseTx?.note || reimburseTx?.categoryName}</strong>{" "}
+              ({reimburseTx ? formatTHB(reimburseTx.amount) : ""})
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSubmitReimburse} className="space-y-4">
+            {/* Quick split presets + custom people count */}
+            <div className="space-y-1.5">
+              <Label className="text-xs">คำนวณด่วน (เราจ่ายไปก่อนทั้งบิล)</Label>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[2, 3, 4].map((n) => (
+                  <Button
+                    key={n}
+                    type="button"
+                    variant={customSplitPeople === String(n) ? "secondary" : "outline"}
+                    size="sm"
+                    className="text-xs"
+                    onClick={() => applySplitPreset(n)}
+                  >
+                    หาร {n}
+                  </Button>
+                ))}
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  min={2}
+                  max={99}
+                  aria-label="ระบุจำนวนคนหาร"
+                  placeholder="กี่คน?"
+                  className="h-8 text-xs text-center px-2"
+                  value={customSplitPeople}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setCustomSplitPeople(raw);
+                    const n = parseInt(raw, 10);
+                    if (!Number.isNaN(n) && n >= 2 && reimburseTx) {
+                      const friendShare = new Decimal(reimburseTx.amount)
+                        .times(n - 1)
+                        .div(n)
+                        .toDecimalPlaces(2);
+                      setReimburseAmount(
+                        friendShare.toFixed(2).replace(/\.00$/, "")
+                      );
+                    }
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="reimb-amount">ยอดที่เพื่อนโอนคืน (บาท)</Label>
+              <Input
+                id="reimb-amount"
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                placeholder="250"
+                value={reimburseAmount}
+                onChange={(e) => setReimburseAmount(e.target.value)}
+              />
+            </div>
+
+            {/* Mode selector */}
+            <div className="space-y-2">
+              <Label className="text-xs">วิธีลงบัญชี</Label>
+              <div className="space-y-2">
+                <label
+                  className={cn(
+                    "flex items-start gap-2.5 rounded-lg border p-3 cursor-pointer text-xs transition-colors",
+                    reimburseMode === "reduce_expense"
+                      ? "border-primary bg-primary/5"
+                      : "border-border"
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="reimburseMode"
+                    checked={reimburseMode === "reduce_expense"}
+                    onChange={() => setReimburseMode("reduce_expense")}
+                    className="mt-0.5 accent-primary"
+                  />
+                  <div>
+                    <div className="font-semibold text-foreground">
+                      หักลดยอดบิลนี้เหลือยอดที่เราจ่ายจริง (แนะนำ)
+                    </div>
+                    <div className="text-muted-foreground mt-0.5">
+                      {reimburseTx &&
+                      reimburseAmount &&
+                      Number(reimburseAmount) > 0 &&
+                      Number(reimburseAmount) < Number(reimburseTx.amount)
+                        ? `ปรับบิลนี้จาก ${formatTHB(reimburseTx.amount)} → ${formatTHB(
+                            new Decimal(reimburseTx.amount).minus(reimburseAmount)
+                          )} (กราฟรายจ่ายตรงความจริง)`
+                        : "ลดยอดรายจ่ายของบิลนี้ลง เพื่อให้กราฟและงบประมาณตรงตามที่เราจ่ายจริง"}
+                    </div>
+                  </div>
+                </label>
+
+                <label
+                  className={cn(
+                    "flex items-start gap-2.5 rounded-lg border p-3 cursor-pointer text-xs transition-colors",
+                    reimburseMode === "add_income"
+                      ? "border-primary bg-primary/5"
+                      : "border-border"
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="reimburseMode"
+                    checked={reimburseMode === "add_income"}
+                    onChange={() => setReimburseMode("add_income")}
+                    className="mt-0.5 accent-primary"
+                  />
+                  <div>
+                    <div className="font-semibold text-foreground">
+                      บันทึกเป็นรายรับ (+{reimburseAmount || "0"} บาท) เข้ากระเป๋าเงิน
+                    </div>
+                    <div className="text-muted-foreground mt-0.5">
+                      คงบิลรายจ่ายเดิมไว้ แล้วเพิ่มรายการรายรับใหม่ให้ตรงตาม Statement ธนาคาร
+                    </div>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            {reimburseMode === "add_income" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {incomeCategories.length > 0 && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="reimb-category">หมวดหมู่รายรับ</Label>
+                    <select
+                      id="reimb-category"
+                      className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm"
+                      value={reimburseCategoryId}
+                      onChange={(e) => setReimburseCategoryId(e.target.value)}
+                    >
+                      {incomeCategories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {wallets.length > 0 && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="reimb-wallet">รับเงินคืนเข้ากระเป๋า</Label>
+                    <select
+                      id="reimb-wallet"
+                      className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm"
+                      value={reimburseWalletId}
+                      onChange={(e) => setReimburseWalletId(e.target.value)}
+                    >
+                      {wallets.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="reimb-note">หมายเหตุเพิ่มเติม (ไม่บังคับ)</Label>
+              <Input
+                id="reimb-note"
+                placeholder="เช่น เพื่อนมิ้นท์โอนคืนแล้ว"
+                value={reimburseNote}
+                onChange={(e) => setReimburseNote(e.target.value)}
+              />
+            </div>
+
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={submittingReimburse}
+            >
+              ยืนยันบันทึกยอดโอนคืน
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

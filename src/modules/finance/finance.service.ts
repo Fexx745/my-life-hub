@@ -252,10 +252,43 @@ export async function getDashboardSummary(
   const monthSavedDec = sumMoney(monthSavings.map((s) => s.amount));
   const availableAfterSavingsDec = subMoney(netBalanceDec, monthSavedDec);
 
-  const safeDiv = (numerator: Decimal, days: number): string => {
-    if (days <= 0 || numerator.lessThanOrEqualTo(0)) return "0.00";
-    return toMoneyString(numerator.div(days));
+  const todayKey = today.format("YYYY-MM-DD");
+  const todaySpentDec =
+    cycleStatus === "current"
+      ? sumMoney(
+          cycleTransactions
+            .filter(
+              (tx) =>
+                tx.type === "EXPENSE" &&
+                toBangkok(tx.transactionDate).format("YYYY-MM-DD") === todayKey
+            )
+            .map((tx) => tx.amount)
+        )
+      : new Decimal(0);
+
+  const safeDiv = (numerator: Decimal, days: number): Decimal => {
+    if (days <= 0 || numerator.lessThanOrEqualTo(0)) return new Decimal(0);
+    return numerator.div(days);
   };
+
+  // Start-of-today balance = current balance + today's spend (keeps today's daily target steady all day)
+  const startOfTodayBalanceDec = netBalanceDec.plus(todaySpentDec);
+  const startOfTodayAfterSavingsDec = availableAfterSavingsDec.plus(todaySpentDec);
+
+  const todayBudgetDec =
+    cycleStatus === "current"
+      ? safeDiv(startOfTodayBalanceDec, remainingDays)
+      : safeDiv(netBalanceDec, remainingDays);
+  const todayBudgetAfterSavingsDec =
+    cycleStatus === "current"
+      ? safeDiv(startOfTodayAfterSavingsDec, remainingDays)
+      : safeDiv(availableAfterSavingsDec, remainingDays);
+
+  const todayRemainingDec = subMoney(todayBudgetDec, todaySpentDec);
+  const todayRemainingAfterSavingsDec = subMoney(
+    todayBudgetAfterSavingsDec,
+    todaySpentDec
+  );
 
   const dailyBudgetInsight: DailyBudgetInsight = {
     totalCycleDays,
@@ -264,8 +297,15 @@ export async function getDashboardSummary(
     cycleStatus,
     monthSaved: toMoneyString(monthSavedDec),
     availableAfterSavings: toMoneyString(availableAfterSavingsDec),
-    dailyAllowance: safeDiv(netBalanceDec, remainingDays),
-    dailyAllowanceAfterSavings: safeDiv(availableAfterSavingsDec, remainingDays),
+    dailyAllowance: toMoneyString(safeDiv(netBalanceDec, remainingDays)),
+    dailyAllowanceAfterSavings: toMoneyString(
+      safeDiv(availableAfterSavingsDec, remainingDays)
+    ),
+    todaySpent: toMoneyString(todaySpentDec),
+    todayBudget: toMoneyString(todayBudgetDec),
+    todayBudgetAfterSavings: toMoneyString(todayBudgetAfterSavingsDec),
+    todayRemaining: toMoneyString(todayRemainingDec),
+    todayRemainingAfterSavings: toMoneyString(todayRemainingAfterSavingsDec),
     actualDailySpend:
       elapsedDays > 0
         ? toMoneyString(totalExpenseDec.div(elapsedDays))

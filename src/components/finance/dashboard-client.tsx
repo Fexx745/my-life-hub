@@ -22,6 +22,7 @@ import {
   Cell,
   Pie,
   PieChart,
+  ReferenceLine,
   XAxis,
   YAxis,
 } from "recharts";
@@ -395,89 +396,127 @@ export function DashboardClient() {
             const activeBalance = useAfterSavings
               ? insight.availableAfterSavings
               : summary.netBalance;
-            const activeDaily = useAfterSavings
-              ? insight.dailyAllowanceAfterSavings
-              : insight.dailyAllowance;
+            const activeTodayBudget = useAfterSavings
+              ? insight.todayBudgetAfterSavings
+              : insight.todayBudget;
+            const activeTodayRemaining = useAfterSavings
+              ? insight.todayRemainingAfterSavings
+              : insight.todayRemaining;
+            const isOverToday = Number(activeTodayRemaining) < 0;
             const isDeficit = Number(activeBalance) <= 0;
 
             return (
               <Card className="border-primary/25 bg-primary/[0.03]">
-                <CardContent className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <CalendarClock className="size-4 text-primary" />
-                      <span className="text-sm font-semibold">
-                        งบใช้จ่ายเฉลี่ยต่อวันที่เหลือ
-                      </span>
-                      <Badge variant="secondary" className="text-[11px]">
-                        {insight.cycleStatus === "past"
-                          ? `จบรอบบิลแล้ว (${insight.totalCycleDays} วัน)`
-                          : `เหลือ ${insight.remainingDays} / ${insight.totalCycleDays} วัน`}
-                      </Badge>
+                <CardContent className="p-4 sm:p-5 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <CalendarClock className="size-4 text-primary" />
+                        <span className="text-sm font-semibold">
+                          งบใช้จ่ายเฉลี่ยต่อวันที่เหลือ
+                        </span>
+                        <Badge variant="secondary" className="text-[11px]">
+                          {insight.cycleStatus === "past"
+                            ? `จบรอบบิลแล้ว (${insight.totalCycleDays} วัน)`
+                            : `เหลือ ${insight.remainingDays} / ${insight.totalCycleDays} วัน`}
+                        </Badge>
+                      </div>
+
+                      {insight.cycleStatus === "past" ? (
+                        <p className="text-xs text-muted-foreground">
+                          รอบบิลนี้จบลงแล้ว — เฉลี่ยใช้จ่ายจริงวันละ{" "}
+                          <strong className="text-foreground">
+                            {formatTHB(insight.actualDailySpend)}
+                          </strong>
+                        </p>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">
+                          จากยอดคงเหลือ{" "}
+                          <strong className="text-foreground">
+                            {formatTHB(activeBalance)}
+                          </strong>
+                          {useAfterSavings && (
+                            <span>
+                              {" "}
+                              (หักเงินเก็บ{" "}
+                              {formatTHB(insight.monthSaved, { decimals: 0 })}{" "}
+                              แล้ว)
+                            </span>
+                          )}
+                          {" • "}
+                          เฉลี่ยที่ผ่านมา{" "}
+                          <strong className="text-foreground">
+                            {formatTHB(insight.actualDailySpend)}/วัน
+                          </strong>
+                        </p>
+                      )}
                     </div>
 
-                    {insight.cycleStatus === "past" ? (
-                      <p className="text-xs text-muted-foreground">
-                        รอบบิลนี้จบลงแล้ว — เฉลี่ยใช้จ่ายจริงวันละ{" "}
-                        <strong className="text-foreground">
-                          {formatTHB(insight.actualDailySpend)}
-                        </strong>
-                      </p>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">
-                        จากยอดคงเหลือ{" "}
-                        <strong className="text-foreground">
-                          {formatTHB(activeBalance)}
-                        </strong>
-                        {useAfterSavings && (
-                          <span>
-                            {" "}
-                            (หักเงินเก็บ {formatTHB(insight.monthSaved, { decimals: 0 })} แล้ว)
-                          </span>
-                        )}
-                        {" • "}
-                        ที่ผ่านมาใช้เฉลี่ย{" "}
-                        <strong className="text-foreground">
-                          {formatTHB(insight.actualDailySpend)}/วัน
-                        </strong>
-                      </p>
-                    )}
-
                     {hasSavings && insight.cycleStatus !== "past" && (
-                      <div className="pt-1">
-                        <button
-                          type="button"
-                          onClick={() => setDeductSavings((prev) => !prev)}
-                          className="text-xs text-primary hover:underline"
-                        >
-                          {deductSavings
-                            ? "สลับเป็นดูแบบยังไม่หักเงินเก็บเดือนนี้"
-                            : "สลับเป็นหักเงินเก็บเดือนนี้ออกก่อน"}
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setDeductSavings((prev) => !prev)}
+                        className="text-xs text-primary hover:underline self-start sm:self-auto"
+                      >
+                        {deductSavings
+                          ? "ดูแบบยังไม่หักเงินเก็บ"
+                          : "หักเงินเก็บเดือนนี้ออกก่อน"}
+                      </button>
                     )}
                   </div>
 
                   {insight.cycleStatus !== "past" && (
-                    <div className="sm:text-right shrink-0">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                      <div className="rounded-lg border border-border bg-background/80 p-3">
+                        <div className="text-[11px] text-muted-foreground">
+                          งบต่อวัน ({insight.cycleStatus === "current" ? "วันนี้" : "เฉลี่ย"})
+                        </div>
+                        <div
+                          className={cn(
+                            "text-xl font-bold tabular-nums mt-0.5",
+                            isDeficit
+                              ? "text-rose-600 dark:text-rose-400"
+                              : "text-foreground"
+                          )}
+                        >
+                          {formatTHB(activeTodayBudget)}
+                          <span className="text-xs font-normal text-muted-foreground ml-1">
+                            / วัน
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="rounded-lg border border-border bg-background/80 p-3">
+                        <div className="text-[11px] text-muted-foreground">
+                          วันนี้ใช้ไปแล้ว
+                        </div>
+                        <div className="text-xl font-bold tabular-nums text-rose-600 dark:text-rose-400 mt-0.5">
+                          {formatTHB(insight.todaySpent)}
+                        </div>
+                      </div>
+
                       <div
                         className={cn(
-                          "text-2xl sm:text-3xl font-bold tabular-nums",
-                          isDeficit
-                            ? "text-rose-600 dark:text-rose-400"
-                            : "text-emerald-600 dark:text-emerald-400"
+                          "rounded-lg border p-3",
+                          isOverToday
+                            ? "border-rose-500/40 bg-rose-500/10"
+                            : "border-emerald-500/40 bg-emerald-500/10"
                         )}
                       >
-                        {formatTHB(activeDaily)}
-                        <span className="text-xs font-normal text-muted-foreground ml-1">
-                          / วัน
-                        </span>
-                      </div>
-                      {isDeficit && (
-                        <div className="text-[11px] text-rose-600 dark:text-rose-400 font-medium">
-                          ยอดคงเหลือไม่พอสำหรับวันที่เหลือ
+                        <div className="text-[11px] text-muted-foreground">
+                          {isOverToday ? "วันนี้ใช้เกินงบ" : "วันนี้ใช้ได้อีก"}
                         </div>
-                      )}
+                        <div
+                          className={cn(
+                            "text-xl font-bold tabular-nums mt-0.5",
+                            isOverToday
+                              ? "text-rose-600 dark:text-rose-400"
+                              : "text-emerald-600 dark:text-emerald-400"
+                          )}
+                        >
+                          {formatTHB(activeTodayRemaining)}
+                        </div>
+                      </div>
                     </div>
                   )}
                 </CardContent>
@@ -704,12 +743,36 @@ export function DashboardClient() {
 
           {/* Daily Expense + 6-Month Comparison */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {(() => {
+              const insight = summary.dailyBudgetInsight;
+              const hasSavings = Number(insight.monthSaved) > 0;
+              const dailyLimit = Number(
+                hasSavings && deductSavings
+                  ? insight.todayBudgetAfterSavings
+                  : insight.todayBudget
+              );
+
+              return (
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">รายจ่ายรายวันในรอบบิล</CardTitle>
-                <CardDescription>
-                  คลิกที่แท่งกราฟเพื่อดูว่าวันนั้นหมดไปกับอะไรเยอะ
-                </CardDescription>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-base">รายจ่ายรายวันในรอบบิล</CardTitle>
+                    <CardDescription>
+                      คลิกที่แท่งกราฟเพื่อดูว่าวันนั้นหมดไปกับอะไรเยอะ
+                    </CardDescription>
+                  </div>
+                  <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="size-2.5 rounded-xs bg-emerald-500" />
+                      ไม่เกินงบ/วัน
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="size-2.5 rounded-xs bg-rose-500" />
+                      เกินงบ/วัน
+                    </span>
+                  </div>
+                </div>
               </CardHeader>
               <CardContent className="space-y-4">
                 <ChartContainer config={dailyChartConfig} className="h-[220px] w-full">
@@ -723,6 +786,14 @@ export function DashboardClient() {
                     />
                     <YAxis tickLine={false} axisLine={false} width={45} />
                     <ChartTooltip content={<ChartTooltipContent />} />
+                    {dailyLimit > 0 && (
+                      <ReferenceLine
+                        y={dailyLimit}
+                        stroke="#f43f5e"
+                        strokeDasharray="4 4"
+                        strokeOpacity={0.7}
+                      />
+                    )}
                     <Bar
                       dataKey="expense"
                       radius={[4, 4, 0, 0]}
@@ -738,19 +809,25 @@ export function DashboardClient() {
                         }
                       }}
                     >
-                      {summary.dailyExpenses.map((pt) => (
-                        <Cell
-                          key={pt.date}
-                          fill={
-                            selectedDate === pt.date
-                              ? "#e11d48"
-                              : "var(--color-expense)"
-                          }
-                          opacity={
-                            selectedDate && selectedDate !== pt.date ? 0.35 : 1
-                          }
-                        />
-                      ))}
+                      {summary.dailyExpenses.map((pt) => {
+                        const isOverDailyLimit =
+                          dailyLimit > 0 && pt.expense > dailyLimit;
+                        const fillColor =
+                          selectedDate === pt.date
+                            ? "#6366f1"
+                            : isOverDailyLimit
+                              ? "#f43f5e"
+                              : "#10b981";
+                        return (
+                          <Cell
+                            key={pt.date}
+                            fill={fillColor}
+                            opacity={
+                              selectedDate && selectedDate !== pt.date ? 0.35 : 1
+                            }
+                          />
+                        );
+                      })}
                     </Bar>
                   </BarChart>
                 </ChartContainer>
@@ -857,6 +934,8 @@ export function DashboardClient() {
                 )}
               </CardContent>
             </Card>
+              );
+            })()}
 
             <Card>
               <CardHeader>

@@ -4,6 +4,7 @@ import * as React from "react";
 import {
   PiggyBank,
   Plus,
+  ArrowUpRight,
   ChevronLeft,
   ChevronRight,
   Pencil,
@@ -21,7 +22,9 @@ import {
   getPreviousMonthYear,
 } from "@/lib/date";
 import { formatTHB } from "@/lib/money";
+import { cn } from "@/lib/utils";
 import { useSession } from "@/components/providers/session-provider";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -47,6 +50,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import type { WalletRecord } from "@/modules/finance/finance.types";
 import type {
   SavingEntryRecord,
   SavingsSummary,
@@ -83,11 +87,26 @@ export function SavingsClient() {
 
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<SavingEntryRecord | null>(null);
+  const [kind, setKind] = React.useState<"DEPOSIT" | "WITHDRAW">("DEPOSIT");
   const [title, setTitle] = React.useState("");
   const [amount, setAmount] = React.useState("");
   const [savedDate, setSavedDate] = React.useState(getTodayBangkokDateInput);
   const [note, setNote] = React.useState("");
+  const [addAsIncome, setAddAsIncome] = React.useState(false);
+  const [walletId, setWalletId] = React.useState("");
+  const [wallets, setWallets] = React.useState<WalletRecord[]>([]);
   const [saving, setSaving] = React.useState(false);
+
+  React.useEffect(() => {
+    fetch("/api/finance/meta")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { wallets: WalletRecord[] } | null) => {
+        if (data?.wallets) {
+          setWallets(data.wallets);
+          if (data.wallets[0]) setWalletId(data.wallets[0].id);
+        }
+      });
+  }, []);
 
   const fetchSavings = React.useCallback(async () => {
     setLoading(true);
@@ -108,21 +127,26 @@ export function SavingsClient() {
     fetchSavings();
   }, [fetchSavings]);
 
-  function openCreate() {
+  function openCreate(nextKind: "DEPOSIT" | "WITHDRAW" = "DEPOSIT") {
     setEditing(null);
-    setTitle("ออมประจำเดือน");
+    setKind(nextKind);
+    setTitle(nextKind === "WITHDRAW" ? "ถอนเงินเก็บออกมาใช้" : "ออมประจำเดือน");
     setAmount("");
     setSavedDate(getTodayBangkokDateInput());
     setNote("");
+    setAddAsIncome(false);
     setDialogOpen(true);
   }
 
   function openEdit(entry: SavingEntryRecord) {
+    const num = Number(entry.amount);
     setEditing(entry);
+    setKind(num < 0 ? "WITHDRAW" : "DEPOSIT");
     setTitle(entry.title);
-    setAmount(String(Number(entry.amount)));
+    setAmount(String(Math.abs(num)));
     setSavedDate(entry.savedDate.slice(0, 10));
     setNote(entry.note ?? "");
+    setAddAsIncome(false);
     setDialogOpen(true);
   }
 
@@ -138,10 +162,14 @@ export function SavingsClient() {
       const isoDate = `${savedDate}T12:00:00+07:00`;
       const payload = {
         monthYear,
+        kind,
         title: title.trim(),
         amount,
         note: note.trim() || null,
         savedDate: new Date(isoDate).toISOString(),
+        ...(!editing && kind === "WITHDRAW"
+          ? { addAsIncome, walletId: walletId || null }
+          : {}),
       };
 
       const url = editing ? `/api/savings/${editing.id}` : "/api/savings";
@@ -160,7 +188,11 @@ export function SavingsClient() {
       }
 
       toast.success(
-        editing ? "แก้ไขรายการเงินเก็บแล้ว" : "บันทึกเงินเก็บเรียบร้อยแล้ว"
+        editing
+          ? "แก้ไขรายการเงินเก็บแล้ว"
+          : kind === "WITHDRAW"
+            ? "บันทึกการถอนเงินเก็บเรียบร้อยแล้ว"
+            : "บันทึกเงินเก็บเรียบร้อยแล้ว"
       );
       setDialogOpen(false);
       fetchSavings();
@@ -216,9 +248,18 @@ export function SavingsClient() {
             </Button>
           </div>
 
-          <Button size="sm" className="gap-1.5" onClick={openCreate}>
+          <Button size="sm" className="gap-1.5" onClick={() => openCreate("DEPOSIT")}>
             <Plus className="size-4" />
-            บันทึกเงินเก็บ
+            ฝากเงินเก็บ
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="gap-1.5 text-amber-600 dark:text-amber-400 border-amber-500/40 hover:bg-amber-500/10"
+            onClick={() => openCreate("WITHDRAW")}
+          >
+            <ArrowUpRight className="size-4" />
+            ถอนเงินเก็บ
           </Button>
         </div>
       </div>
@@ -325,14 +366,24 @@ export function SavingsClient() {
                 </div>
               ) : (
                 <div className="divide-y divide-border">
-                  {summary.entries.map((entry) => (
+                  {summary.entries.map((entry) => {
+                    const isWithdraw = Number(entry.amount) < 0;
+                    return (
                     <div
                       key={entry.id}
                       className="flex items-center justify-between gap-3 py-3"
                     >
                       <div className="min-w-0">
-                        <div className="font-medium text-sm truncate">
-                          {entry.title}
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-medium text-sm truncate">
+                            {entry.title}
+                          </span>
+                          <Badge
+                            variant={isWithdraw ? "destructive" : "secondary"}
+                            className="text-[10px]"
+                          >
+                            {isWithdraw ? "ถอนออก" : "ฝากเก็บ"}
+                          </Badge>
                         </div>
                         <div className="text-xs text-muted-foreground">
                           {formatThaiDate(entry.savedDate)}
@@ -340,8 +391,15 @@ export function SavingsClient() {
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="font-semibold text-sm text-emerald-600 dark:text-emerald-400 tabular-nums mr-1">
-                          +{formatTHB(entry.amount)}
+                        <span
+                          className={cn(
+                            "font-semibold text-sm tabular-nums mr-1",
+                            isWithdraw
+                              ? "text-rose-600 dark:text-rose-400"
+                              : "text-emerald-600 dark:text-emerald-400"
+                          )}
+                        >
+                          {formatTHB(entry.amount, { showSign: true })}
                         </span>
                         <Button
                           variant="ghost"
@@ -363,7 +421,8 @@ export function SavingsClient() {
                         </Button>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </CardContent>
@@ -389,9 +448,8 @@ export function SavingsClient() {
             <strong>บันทึกเงินเก็บ</strong> (เช่น ออมประจำเดือน, เงินสำรองฉุกเฉิน, DCA กองทุน)
           </p>
           <p>
-            3. <strong>ติดตามผล</strong>: ระบบจะคำนวณ{" "}
-            <strong>อัตราการออม (%)</strong> เทียบกับเงินเดือน/รายรับเดือนนั้น และสะสมยอดให้โดย{" "}
-            <strong>ไม่ไปปนกับกราฟรายจ่าย</strong> ในหน้าภาพรวมครับ
+            3. <strong>กรณีต้องถอนเงินเก็บออกมาใช้</strong>: กดปุ่ม{" "}
+            <strong>ถอนเงินเก็บ</strong> — ระบบจะหักออกจากยอดเงินเก็บสะสมและคืนวงเงินใช้จ่ายรายวันให้อัตโนมัติ (หากดึงเงินเก็บเก่าจากเดือนก่อนๆ มาใช้ สามารถติ๊กเพิ่มเข้าเป็นรายรับเดือนนี้ได้ด้วย)
           </p>
         </CardContent>
       </Card>
@@ -401,18 +459,63 @@ export function SavingsClient() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {editing ? "แก้ไขรายการเงินเก็บ" : "บันทึกเงินเก็บ"}
+              {editing
+                ? "แก้ไขรายการเงินเก็บ"
+                : kind === "WITHDRAW"
+                  ? "ถอนเงินเก็บออกมาใช้"
+                  : "ฝากเงินเก็บ"}
             </DialogTitle>
             <DialogDescription>
               สำหรับเดือน {formatThaiMonthYear(monthYear)}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSave} className="space-y-4">
+            <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setKind("DEPOSIT");
+                  if (!editing && title === "ถอนเงินเก็บออกมาใช้") {
+                    setTitle("ออมประจำเดือน");
+                  }
+                }}
+                className={cn(
+                  "py-1.5 text-sm font-medium rounded-md transition-colors",
+                  kind === "DEPOSIT"
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted-foreground"
+                )}
+              >
+                ฝากเก็บ (+)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setKind("WITHDRAW");
+                  if (!editing && title === "ออมประจำเดือน") {
+                    setTitle("ถอนเงินเก็บออกมาใช้");
+                  }
+                }}
+                className={cn(
+                  "py-1.5 text-sm font-medium rounded-md transition-colors",
+                  kind === "WITHDRAW"
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted-foreground"
+                )}
+              >
+                ถอนออกมาใช้ (-)
+              </button>
+            </div>
+
             <div className="space-y-1.5">
-              <Label htmlFor="sav-title">ชื่อรายการเงินเก็บ</Label>
+              <Label htmlFor="sav-title">ชื่อรายการ</Label>
               <Input
                 id="sav-title"
-                placeholder="เช่น ออมประจำเดือน, กองทุนฉุกเฉิน, DCA"
+                placeholder={
+                  kind === "WITHDRAW"
+                    ? "เช่น ถอนเงินเก็บมาจ่ายค่าซ่อมรถ"
+                    : "เช่น ออมประจำเดือน, กองทุนฉุกเฉิน, DCA"
+                }
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
@@ -440,18 +543,68 @@ export function SavingsClient() {
                 />
               </div>
             </div>
+
+            {!editing && kind === "WITHDRAW" && (
+              <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-2.5">
+                <label className="flex items-start gap-2 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={addAsIncome}
+                    onChange={(e) => setAddAsIncome(e.target.checked)}
+                    className="size-4 mt-0.5 rounded border-input accent-primary"
+                  />
+                  <span>
+                    <strong className="text-foreground">
+                      เพิ่มเป็นรายรับในเดือนนี้ด้วย
+                    </strong>
+                    <span className="block text-muted-foreground mt-0.5">
+                      ติ๊กข้อนี้เฉพาะกรณีดึงเงินเก็บสะสมจาก <strong>เดือนเก่าๆ</strong> ออกมาใช้ในเดือนนี้ (ถ้าถอนเงินที่เพิ่งเก็บในเดือนนี้ไม่ต้องติ๊ก)
+                    </span>
+                  </span>
+                </label>
+
+                {addAsIncome && wallets.length > 0 && (
+                  <div className="space-y-1">
+                    <Label htmlFor="sav-wallet" className="text-xs">
+                      โอนเข้ากระเป๋าเงิน
+                    </Label>
+                    <select
+                      id="sav-wallet"
+                      className="flex h-8 w-full rounded-lg border border-input bg-background px-2.5 text-xs"
+                      value={walletId}
+                      onChange={(e) => setWalletId(e.target.value)}
+                    >
+                      {wallets.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <Label htmlFor="sav-note">หมายเหตุ (ไม่บังคับ)</Label>
               <Textarea
                 id="sav-note"
                 rows={2}
-                placeholder="เช่น โอนเข้าบัญชีออมทรัพย์ดอกเบี้ยสูง"
+                placeholder={
+                  kind === "WITHDRAW"
+                    ? "เช่น โอนกลับเข้าบัญชีใช้จ่าย"
+                    : "เช่น โอนเข้าบัญชีออมทรัพย์ดอกเบี้ยสูง"
+                }
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
               />
             </div>
             <Button type="submit" className="w-full" disabled={saving}>
-              {editing ? "บันทึกการแก้ไข" : "บันทึกเงินเก็บ"}
+              {editing
+                ? "บันทึกการแก้ไข"
+                : kind === "WITHDRAW"
+                  ? "ยืนยันการถอนเงินเก็บ"
+                  : "บันทึกเงินเก็บ"}
             </Button>
           </form>
         </DialogContent>

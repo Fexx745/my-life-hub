@@ -22,24 +22,14 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { CategoryIcon } from "@/components/finance/category-icon";
+import {
+  CATEGORY_ICON_LIST,
+  CategoryIcon,
+} from "@/components/finance/category-icon";
 import type {
   CategoryRecord,
   CategoryType,
 } from "@/modules/finance/finance.types";
-
-const ICON_OPTIONS = [
-  "Utensils",
-  "Car",
-  "Home",
-  "ShoppingBag",
-  "Tv",
-  "HeartPulse",
-  "Briefcase",
-  "Sparkles",
-  "Gift",
-  "MoreHorizontal",
-];
 
 const COLOR_OPTIONS = [
   "#f97316",
@@ -344,12 +334,13 @@ export function CategoriesManager() {
             </div>
 
             <div className="space-y-1.5">
-              <Label>ไอคอน</Label>
-              <div className="grid grid-cols-5 gap-2">
-                {ICON_OPTIONS.map((ic) => (
+              <Label>ไอคอน ({CATEGORY_ICON_LIST.length} แบบ)</Label>
+              <div className="grid grid-cols-6 sm:grid-cols-8 gap-1.5 max-h-44 overflow-y-auto p-1 rounded-lg border border-border/60">
+                {CATEGORY_ICON_LIST.map((ic) => (
                   <button
                     key={ic}
                     type="button"
+                    title={ic}
                     onClick={() => setIcon(ic)}
                     className={cn(
                       "flex items-center justify-center h-9 rounded-lg border transition-colors",

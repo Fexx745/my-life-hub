@@ -168,6 +168,11 @@ export interface DailyBudgetInsight {
   availableAfterSavings: string;
   dailyAllowance: string;
   dailyAllowanceAfterSavings: string;
+  todaySpent: string;
+  todayBudget: string;
+  todayBudgetAfterSavings: string;
+  todayRemaining: string;
+  todayRemainingAfterSavings: string;
   actualDailySpend: string;
 }
 

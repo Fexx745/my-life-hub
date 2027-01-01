@@ -101,16 +101,16 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
       const url = isRegister ? "/api/auth/register" : "/api/auth/login";
       const payload = isRegister
         ? {
-            username: username.trim(),
-            password,
-            displayName: displayName.trim(),
-            inviteCode: inviteCode.trim() || undefined,
-            lineIdToken: linkedLineToken || undefined,
-          }
+          username: username.trim(),
+          password,
+          displayName: displayName.trim(),
+          inviteCode: inviteCode.trim() || undefined,
+          lineIdToken: linkedLineToken || undefined,
+        }
         : {
-            username: username.trim(),
-            password,
-          };
+          username: username.trim(),
+          password,
+        };
 
       const res = await fetch(url, {
         method: "POST",
@@ -126,7 +126,7 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
       if (!res.ok || !data.user) {
         toast.error(
           data.error ??
-            (isRegister ? "สมัครสมาชิกไม่สำเร็จ" : "เข้าสู่ระบบไม่สำเร็จ")
+          (isRegister ? "สมัครสมาชิกไม่สำเร็จ" : "เข้าสู่ระบบไม่สำเร็จ")
         );
         return;
       }
@@ -486,7 +486,7 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
                   <Label htmlFor="cred-username">ชื่อผู้ใช้ (Username)</Label>
                   <Input
                     id="cred-username"
-                    placeholder="ภาษาอังกฤษ/ตัวเลข เช่น ton_dev"
+                    placeholder="Username"
                     autoComplete="username"
                     required
                     value={username}
