@@ -13,6 +13,7 @@ import {
   Settings,
   ShieldCheck,
   MessageSquareCode,
+  Users,
   Plus,
   LogOut,
   Moon,
@@ -47,6 +48,7 @@ const NAV_ITEMS: NavItem[] = [
     icon: CalendarClock,
     moduleKey: "subscriptions",
   },
+  { href: "/split", label: "หารบิล", icon: Users },
   { href: "/settings", label: "ตั้งค่า", icon: Settings },
   { href: "/admin/users", label: "จัดการผู้ใช้", icon: ShieldCheck, adminOnly: true },
   {
@@ -210,6 +212,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <ShieldCheck className="size-4" />
             </Link>
           )}
+          <Link
+            href="/split"
+            aria-label="หารบิลทริป"
+            className={cn(
+              "inline-flex items-center justify-center size-8 rounded-md hover:bg-accent hover:text-accent-foreground transition-colors",
+              pathname === "/split" && "bg-accent text-accent-foreground"
+            )}
+          >
+            <Users className="size-4" />
+          </Link>
           <Link
             href="/settings"
             aria-label="ตั้งค่า"
