@@ -4,7 +4,8 @@ import * as React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Calculator, Loader2 } from "lucide-react";
+import Decimal from "decimal.js";
+import { ArrowLeftRight, Calculator, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { formatTHB } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -99,6 +100,7 @@ export function QuickAddDrawer({
   const selectedCategoryId = form.watch("categoryId");
   const selectedWalletId = form.watch("walletId");
   const selectedToWalletId = form.watch("toWalletId");
+  const enteredAmount = form.watch("amount");
 
   const sourceWallet = React.useMemo(
     () => wallets.find((w) => w.id === selectedWalletId) ?? null,
@@ -108,6 +110,74 @@ export function QuickAddDrawer({
     () => wallets.find((w) => w.id === selectedToWalletId) ?? null,
     [wallets, selectedToWalletId]
   );
+
+  // Real-time transfer validation & balance preview
+  const transferCheck = React.useMemo(() => {
+    if (selectedType !== "TRANSFER") {
+      return { valid: true, error: null as string | null, preview: null as null | { srcAfter: string; dstAfter: string } };
+    }
+    if (!selectedWalletId || !selectedToWalletId) {
+      return {
+        valid: false,
+        error: "กรุณาเลือกทั้งบัญชีต้นทางและบัญชีปลายทาง",
+        preview: null,
+      };
+    }
+    if (selectedWalletId === selectedToWalletId) {
+      return {
+        valid: false,
+        error: "บัญชีต้นทางและปลายทางต้องไม่ซ้ำกัน",
+        preview: null,
+      };
+    }
+    if (!sourceWallet || !destWallet) {
+      return { valid: false, error: "ไม่พบบัญชีที่เลือก", preview: null };
+    }
+
+    let availableDec = new Decimal(sourceWallet.currentBalance);
+    if (
+      editingTransaction &&
+      (editingTransaction.type === "TRANSFER" ||
+        editingTransaction.type === "EXPENSE") &&
+      editingTransaction.walletId === sourceWallet.id
+    ) {
+      availableDec = availableDec.plus(new Decimal(editingTransaction.amount));
+    }
+
+    const amtNum = Number(enteredAmount);
+    if (!enteredAmount || Number.isNaN(amtNum) || amtNum <= 0) {
+      return { valid: true, error: null, preview: null };
+    }
+
+    const amtDec = new Decimal(enteredAmount);
+    if (amtDec.greaterThan(availableDec)) {
+      const shortage = amtDec.minus(availableDec);
+      return {
+        valid: false,
+        error: `ยอดเงินใน "${sourceWallet.name}" ไม่เพียงพอ (คงเหลือ ${formatTHB(availableDec)}, ขาดอีก ${formatTHB(shortage)})`,
+        preview: null,
+      };
+    }
+
+    return {
+      valid: true,
+      error: null,
+      preview: {
+        srcAfter: availableDec.minus(amtDec).toFixed(2),
+        dstAfter: new Decimal(destWallet.currentBalance)
+          .plus(amtDec)
+          .toFixed(2),
+      },
+    };
+  }, [
+    selectedType,
+    selectedWalletId,
+    selectedToWalletId,
+    sourceWallet,
+    destWallet,
+    enteredAmount,
+    editingTransaction,
+  ]);
 
   React.useEffect(() => {
     if (!open) {
@@ -365,33 +435,52 @@ export function QuickAddDrawer({
             {/* Wallet & Date */}
             {selectedType === "TRANSFER" ? (
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <Label className="text-xs text-muted-foreground">
                     โอนระหว่างบัญชี / กดเงินสดจาก ATM
                   </Label>
-                  {wallets.some((w) => w.name.includes("เงินสด")) && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-6 px-2 text-[11px]"
-                      onClick={() => {
-                        const cashW = wallets.find((w) =>
-                          w.name.includes("เงินสด")
-                        );
-                        const bankW = wallets.find(
-                          (w) => !w.name.includes("เงินสด")
-                        );
-                        if (bankW) form.setValue("walletId", bankW.id);
-                        if (cashW) form.setValue("toWalletId", cashW.id);
-                        if (!form.getValues("note")) {
-                          form.setValue("note", "กดเงินสด (ATM)");
-                        }
-                      }}
-                    >
-                      กดเงินสด (ATM)
-                    </Button>
-                  )}
+                  <div className="flex items-center gap-1.5">
+                    {selectedWalletId && selectedToWalletId && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-[11px] gap-1"
+                        onClick={() => {
+                          const prevSrc = form.getValues("walletId");
+                          const prevDst = form.getValues("toWalletId");
+                          form.setValue("walletId", prevDst ?? "");
+                          form.setValue("toWalletId", prevSrc ?? "");
+                        }}
+                      >
+                        <ArrowLeftRight className="size-3" />
+                        สลับ
+                      </Button>
+                    )}
+                    {wallets.some((w) => w.name.includes("เงินสด")) && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-6 px-2 text-[11px]"
+                        onClick={() => {
+                          const cashW = wallets.find((w) =>
+                            w.name.includes("เงินสด")
+                          );
+                          const bankW = wallets.find(
+                            (w) => !w.name.includes("เงินสด")
+                          );
+                          if (bankW) form.setValue("walletId", bankW.id);
+                          if (cashW) form.setValue("toWalletId", cashW.id);
+                          if (!form.getValues("note")) {
+                            form.setValue("note", "กดเงินสด (ATM)");
+                          }
+                        }}
+                      >
+                        กดเงินสด (ATM)
+                      </Button>
+                    )}
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
@@ -458,6 +547,39 @@ export function QuickAddDrawer({
                     )}
                   </div>
                 </div>
+
+                {transferCheck.error && (
+                  <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                    {transferCheck.error}
+                  </div>
+                )}
+
+                {transferCheck.preview && sourceWallet && destWallet && (
+                  <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs space-y-1">
+                    <div className="font-medium text-emerald-700 dark:text-emerald-300">
+                      พรีวิวยอดหลังโอน:
+                    </div>
+                    <div className="flex items-center justify-between text-muted-foreground">
+                      <span className="truncate">{sourceWallet.name}</span>
+                      <span className="tabular-nums">
+                        {formatTHB(sourceWallet.currentBalance, { decimals: 0 })} →{" "}
+                        <strong className="text-foreground">
+                          {formatTHB(transferCheck.preview.srcAfter)}
+                        </strong>
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-muted-foreground">
+                      <span className="truncate">{destWallet.name}</span>
+                      <span className="tabular-nums">
+                        {formatTHB(destWallet.currentBalance, { decimals: 0 })} →{" "}
+                        <strong className="text-emerald-600 dark:text-emerald-400">
+                          {formatTHB(transferCheck.preview.dstAfter)}
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+                )}
+
                 <div className="space-y-1.5">
                   <Label htmlFor="qa-date">วันที่</Label>
                   <Input
@@ -509,7 +631,7 @@ export function QuickAddDrawer({
             <Button
               type="submit"
               className="w-full h-11"
-              disabled={form.formState.isSubmitting}
+              disabled={form.formState.isSubmitting || !transferCheck.valid}
             >
               {form.formState.isSubmitting && (
                 <Loader2 className="size-4 mr-2 animate-spin" />

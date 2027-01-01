@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getBillingCycleRange, getCurrentMonthYear } from "@/lib/date";
+import { formatTHB, toDecimal } from "@/lib/money";
 import { getSessionUser } from "@/modules/auth";
 import {
   enrichTransactions,
   getFinanceRepository,
+  getWalletsWithBalances,
   type TransactionType,
 } from "@/modules/finance";
 import { checkAndSendBudgetAlert } from "@/modules/line";
@@ -77,6 +79,44 @@ export async function POST(request: Request) {
   }
 
   const repo = await getFinanceRepository();
+
+  if (parsed.data.type === "TRANSFER") {
+    const { walletId, toWalletId, amount } = parsed.data;
+    if (!walletId || !toWalletId) {
+      return NextResponse.json(
+        { error: "กรุณาเลือกทั้งบัญชีต้นทางและบัญชีปลายทาง" },
+        { status: 400 }
+      );
+    }
+    if (walletId === toWalletId) {
+      return NextResponse.json(
+        { error: "บัญชีต้นทางและปลายทางต้องไม่ซ้ำกัน" },
+        { status: 400 }
+      );
+    }
+
+    const { wallets } = await getWalletsWithBalances(user.id);
+    const source = wallets.find((w) => w.id === walletId);
+    const dest = wallets.find((w) => w.id === toWalletId);
+    if (!source || !dest) {
+      return NextResponse.json(
+        { error: "ไม่พบบัญชีต้นทางหรือปลายทางในระบบของคุณ" },
+        { status: 400 }
+      );
+    }
+
+    const amountDec = toDecimal(amount);
+    const sourceBalDec = toDecimal(source.currentBalance);
+    if (amountDec.greaterThan(sourceBalDec)) {
+      return NextResponse.json(
+        {
+          error: `ยอดเงินใน "${source.name}" ไม่เพียงพอ (คงเหลือ ${formatTHB(sourceBalDec)})`,
+        },
+        { status: 400 }
+      );
+    }
+  }
+
   const created = await repo.createTransaction(user.id, parsed.data);
   if (created.type === "EXPENSE") {
     await checkAndSendBudgetAlert(user, created.categoryId);

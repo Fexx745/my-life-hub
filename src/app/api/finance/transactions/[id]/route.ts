@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { formatTHB, toDecimal } from "@/lib/money";
 import { getSessionUser } from "@/modules/auth";
-import { getFinanceRepository } from "@/modules/finance";
+import { getFinanceRepository, getWalletsWithBalances } from "@/modules/finance";
 import { checkAndSendBudgetAlert } from "@/modules/line";
 
 const updateTransactionSchema = z.object({
@@ -40,6 +41,66 @@ export async function PATCH(
   }
 
   const repo = await getFinanceRepository();
+  const existing = await repo.getTransactionById(user.id, id);
+  if (!existing) {
+    return NextResponse.json(
+      { error: "ไม่พบรายการที่ต้องการแก้ไข" },
+      { status: 404 }
+    );
+  }
+
+  const nextType = parsed.data.type ?? existing.type;
+  const nextWalletId =
+    parsed.data.walletId !== undefined ? parsed.data.walletId : existing.walletId;
+  const nextToWalletId =
+    parsed.data.toWalletId !== undefined
+      ? parsed.data.toWalletId
+      : existing.toWalletId;
+  const nextAmount = parsed.data.amount ?? existing.amount;
+
+  if (nextType === "TRANSFER") {
+    if (!nextWalletId || !nextToWalletId) {
+      return NextResponse.json(
+        { error: "กรุณาเลือกทั้งบัญชีต้นทางและบัญชีปลายทาง" },
+        { status: 400 }
+      );
+    }
+    if (nextWalletId === nextToWalletId) {
+      return NextResponse.json(
+        { error: "บัญชีต้นทางและปลายทางต้องไม่ซ้ำกัน" },
+        { status: 400 }
+      );
+    }
+
+    const { wallets } = await getWalletsWithBalances(user.id);
+    const source = wallets.find((w) => w.id === nextWalletId);
+    const dest = wallets.find((w) => w.id === nextToWalletId);
+    if (!source || !dest) {
+      return NextResponse.json(
+        { error: "ไม่พบบัญชีต้นทางหรือปลายทางในระบบของคุณ" },
+        { status: 400 }
+      );
+    }
+
+    // Add back the original transaction's deduction if it previously deducted from this same source wallet
+    let availableDec = toDecimal(source.currentBalance);
+    if (
+      (existing.type === "TRANSFER" || existing.type === "EXPENSE") &&
+      existing.walletId === nextWalletId
+    ) {
+      availableDec = availableDec.plus(toDecimal(existing.amount));
+    }
+
+    if (toDecimal(nextAmount).greaterThan(availableDec)) {
+      return NextResponse.json(
+        {
+          error: `ยอดเงินใน "${source.name}" ไม่เพียงพอ (คงเหลือที่ใช้ได้ ${formatTHB(availableDec)})`,
+        },
+        { status: 400 }
+      );
+    }
+  }
+
   const updated = await repo.updateTransaction(user.id, id, parsed.data);
   if (!updated) {
     return NextResponse.json({ error: "ไม่พบรายการที่ต้องการแก้ไข" }, { status: 404 });
