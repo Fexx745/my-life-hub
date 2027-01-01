@@ -199,12 +199,28 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
     if (isMockMode || !liffId || autoLoginAttemptedRef.current) return;
     autoLoginAttemptedRef.current = true;
 
+    const params = new URLSearchParams(window.location.search);
+    const justLoggedOut = params.get("loggedOut") === "1";
+
     let active = true;
     (async () => {
       try {
         const liff = (await import("@line/liff")).default;
         await liff.init({ liffId });
         if (!active) return;
+
+        // If user explicitly logged out, clear external LIFF session and stay on /login
+        if (justLoggedOut) {
+          if (!liff.isInClient() && liff.isLoggedIn()) {
+            try {
+              liff.logout();
+            } catch {
+              // ignore
+            }
+          }
+          return;
+        }
+
         if (liff.isLoggedIn()) {
           setLoading("line");
           const idToken = liff.getIDToken();

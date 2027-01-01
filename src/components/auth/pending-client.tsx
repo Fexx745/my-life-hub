@@ -59,8 +59,7 @@ export function PendingClient({ displayName, isMockMode }: PendingClientProps) {
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
-    router.refresh();
+    window.location.assign("/login?loggedOut=1");
   }
 
   return (

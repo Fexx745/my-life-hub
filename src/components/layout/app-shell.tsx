@@ -90,8 +90,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
     toast.success("ออกจากระบบเรียบร้อยแล้ว");
-    router.push("/login");
-    router.refresh();
+    window.location.assign("/login?loggedOut=1");
   }
 
   return (
