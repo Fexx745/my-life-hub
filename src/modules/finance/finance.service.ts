@@ -30,6 +30,7 @@ import type {
   TransactionRecord,
   TransactionWithMeta,
   WalletRecord,
+  WalletWithBalance,
 } from "./finance.types";
 
 export function enrichTransactions(
@@ -43,14 +44,67 @@ export function enrichTransactions(
   return transactions.map((tx) => {
     const cat = catMap.get(tx.categoryId);
     const wallet = tx.walletId ? walletMap.get(tx.walletId) : undefined;
+    const toWallet = tx.toWalletId ? walletMap.get(tx.toWalletId) : undefined;
     return {
       ...tx,
       categoryName: cat?.name ?? "ไม่ระบุหมวดหมู่",
       categoryIcon: cat?.icon ?? "MoreHorizontal",
       categoryColor: cat?.color ?? "#64748b",
       walletName: wallet?.name ?? null,
+      toWalletName: toWallet?.name ?? null,
     };
   });
+}
+
+export async function getWalletsWithBalances(userId: string): Promise<{
+  wallets: WalletWithBalance[];
+  totalBalance: string;
+}> {
+  const repo = await getFinanceRepository();
+  const [wallets, allTxs] = await Promise.all([
+    repo.listWallets(userId),
+    repo.listTransactions(userId),
+  ]);
+
+  const balMap = new Map<string, Decimal>();
+  for (const w of wallets) {
+    balMap.set(w.id, toDecimal(w.initialBalance));
+  }
+
+  for (const tx of allTxs) {
+    const amt = toDecimal(tx.amount);
+    if (tx.type === "INCOME" && tx.walletId && balMap.has(tx.walletId)) {
+      balMap.set(tx.walletId, balMap.get(tx.walletId)!.plus(amt));
+    } else if (
+      tx.type === "EXPENSE" &&
+      tx.walletId &&
+      balMap.has(tx.walletId)
+    ) {
+      balMap.set(tx.walletId, balMap.get(tx.walletId)!.minus(amt));
+    } else if (tx.type === "TRANSFER") {
+      if (tx.walletId && balMap.has(tx.walletId)) {
+        balMap.set(tx.walletId, balMap.get(tx.walletId)!.minus(amt));
+      }
+      if (tx.toWalletId && balMap.has(tx.toWalletId)) {
+        balMap.set(tx.toWalletId, balMap.get(tx.toWalletId)!.plus(amt));
+      }
+    }
+  }
+
+  let total = new Decimal(0);
+  const result: WalletWithBalance[] = wallets.map((w) => {
+    const cur = balMap.get(w.id) ?? new Decimal(0);
+    total = total.plus(cur);
+    return {
+      ...w,
+      currentBalance: toMoneyString(cur),
+    };
+  });
+
+  return {
+    wallets: result,
+    totalBalance: toMoneyString(total),
+  };
 }
 
 export async function getDashboardSummary(
@@ -81,7 +135,7 @@ export async function getDashboardSummary(
   const oldestRange = getBillingCycleRange(sixMonths[0], user.billingCycleDay);
 
   const savingsRepo = await getSavingsRepository();
-  const [categories, wallets, allSixMonthTxs, budgetsRaw, monthSavings] =
+  const [categories, wallets, allSixMonthTxs, budgetsRaw, monthSavings, walletBalances] =
     await Promise.all([
       repo.listCategories(user.id),
       repo.listWallets(user.id),
@@ -91,6 +145,7 @@ export async function getDashboardSummary(
       }),
       repo.listBudgets(user.id, monthYear),
       savingsRepo.listSavings(user.id, monthYear).catch(() => []),
+      getWalletsWithBalances(user.id),
     ]);
 
   const enrichedAll = enrichTransactions(allSixMonthTxs, categories, wallets);
@@ -322,6 +377,8 @@ export async function getDashboardSummary(
     expenseChangePercent: calcChangePercent(totalExpenseDec, prevExpenseDec),
     incomeChangePercent: calcChangePercent(totalIncomeDec, prevIncomeDec),
     dailyBudgetInsight,
+    wallets: walletBalances.wallets,
+    totalWalletBalance: walletBalances.totalBalance,
     categoryBreakdown,
     dailyExpenses,
     sixMonthComparison,

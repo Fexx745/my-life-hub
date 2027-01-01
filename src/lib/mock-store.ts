@@ -48,8 +48,10 @@ export interface MockCategory {
 
 export interface MockWallet {
   id: string;
-  userId: string;
+  userId: string | null;
   name: string;
+  color?: string | null;
+  logoUrl?: string | null;
   initialBalance: string;
   isActive: boolean;
 }
@@ -59,6 +61,7 @@ export interface MockTransaction {
   userId: string;
   categoryId: string;
   walletId: string | null;
+  toWalletId?: string | null;
   type: TransactionType;
   amount: string;
   note: string | null;

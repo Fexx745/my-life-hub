@@ -3,6 +3,7 @@ import type {
   CreateCategoryInput,
   CreateSubscriptionInput,
   CreateTransactionInput,
+  CreateWalletInput,
   MonthlyBudgetRecord,
   SubscriptionRecord,
   TransactionFilter,
@@ -10,6 +11,7 @@ import type {
   UpdateCategoryInput,
   UpdateSubscriptionInput,
   UpdateTransactionInput,
+  UpdateWalletInput,
   UpsertBudgetInput,
   WalletRecord,
 } from "./finance.types";
@@ -27,6 +29,15 @@ export interface FinanceRepository {
   ): Promise<CategoryRecord | null>;
   deleteCategory(userId: string, id: string): Promise<boolean>;
   listWallets(userId: string): Promise<WalletRecord[]>;
+  createWallet(
+    userId: string | null,
+    input: CreateWalletInput
+  ): Promise<WalletRecord>;
+  updateWallet(
+    id: string,
+    input: UpdateWalletInput
+  ): Promise<WalletRecord | null>;
+  deleteWallet(id: string): Promise<boolean>;
   listTransactions(
     userId: string,
     filter?: TransactionFilter

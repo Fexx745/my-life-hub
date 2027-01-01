@@ -29,6 +29,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { CategoriesManager } from "@/components/settings/categories-manager";
+import { WalletsManager } from "@/components/settings/wallets-manager";
 import type { UserRecord } from "@/modules/auth/auth.types";
 
 const MODULE_OPTIONS = [
@@ -380,6 +381,9 @@ export function SettingsClient() {
           บันทึกการตั้งค่า
         </Button>
       </form>
+
+      {/* Wallets / Bank Accounts Manager */}
+      <WalletsManager />
 
       {/* Personal Categories Manager */}
       <CategoriesManager />

@@ -8,6 +8,7 @@ import type {
   CreateCategoryInput,
   CreateSubscriptionInput,
   CreateTransactionInput,
+  CreateWalletInput,
   MonthlyBudgetRecord,
   SubscriptionRecord,
   TransactionFilter,
@@ -15,6 +16,7 @@ import type {
   UpdateCategoryInput,
   UpdateSubscriptionInput,
   UpdateTransactionInput,
+  UpdateWalletInput,
   UpsertBudgetInput,
   WalletRecord,
 } from "./finance.types";
@@ -74,7 +76,55 @@ export class MockFinanceRepository implements FinanceRepository {
 
   async listWallets(userId: string): Promise<WalletRecord[]> {
     const store = getMockStore();
-    return store.wallets.filter((w) => w.isActive && w.userId === userId);
+    return store.wallets
+      .filter((w) => w.isActive && (w.userId === null || w.userId === userId))
+      .map((w) => ({
+        ...w,
+        color: w.color ?? null,
+        logoUrl: w.logoUrl ?? null,
+      }));
+  }
+
+  async createWallet(
+    userId: string | null,
+    input: CreateWalletInput
+  ): Promise<WalletRecord> {
+    const store = getMockStore();
+    const wallet: WalletRecord = {
+      id: `wallet-${randomUUID().slice(0, 8)}`,
+      userId,
+      name: input.name.trim(),
+      color: input.color ?? null,
+      logoUrl: input.logoUrl ?? null,
+      initialBalance: toMoneyString(input.initialBalance ?? "0"),
+      isActive: true,
+    };
+    store.wallets.push(wallet);
+    return wallet;
+  }
+
+  async updateWallet(
+    id: string,
+    input: UpdateWalletInput
+  ): Promise<WalletRecord | null> {
+    const store = getMockStore();
+    const w = store.wallets.find((item) => item.id === id && item.isActive);
+    if (!w) return null;
+    if (input.name !== undefined) w.name = input.name.trim();
+    if (input.color !== undefined) w.color = input.color;
+    if (input.logoUrl !== undefined) w.logoUrl = input.logoUrl;
+    if (input.initialBalance !== undefined) {
+      w.initialBalance = toMoneyString(input.initialBalance);
+    }
+    return { ...w, color: w.color ?? null, logoUrl: w.logoUrl ?? null };
+  }
+
+  async deleteWallet(id: string): Promise<boolean> {
+    const store = getMockStore();
+    const w = store.wallets.find((item) => item.id === id && item.isActive);
+    if (!w) return false;
+    w.isActive = false;
+    return true;
   }
 
   async listTransactions(
@@ -102,7 +152,8 @@ export class MockFinanceRepository implements FinanceRepository {
         }
         return true;
       })
-      .sort((a, b) => b.transactionDate.localeCompare(a.transactionDate));
+      .sort((a, b) => b.transactionDate.localeCompare(a.transactionDate))
+      .map((tx) => ({ ...tx, toWalletId: tx.toWalletId ?? null }));
   }
 
   async getTransactionById(
@@ -110,10 +161,10 @@ export class MockFinanceRepository implements FinanceRepository {
     id: string
   ): Promise<TransactionRecord | null> {
     const store = getMockStore();
-    return (
-      store.transactions.find((tx) => tx.id === id && tx.userId === userId) ??
-      null
+    const tx = store.transactions.find(
+      (item) => item.id === id && item.userId === userId
     );
+    return tx ? { ...tx, toWalletId: tx.toWalletId ?? null } : null;
   }
 
   async createTransaction(
@@ -127,6 +178,7 @@ export class MockFinanceRepository implements FinanceRepository {
       userId,
       categoryId: input.categoryId,
       walletId: input.walletId ?? null,
+      toWalletId: input.toWalletId ?? null,
       type: input.type,
       amount: toMoneyString(input.amount),
       note: input.note?.trim() || null,
@@ -151,6 +203,7 @@ export class MockFinanceRepository implements FinanceRepository {
 
     if (input.categoryId !== undefined) tx.categoryId = input.categoryId;
     if (input.walletId !== undefined) tx.walletId = input.walletId;
+    if (input.toWalletId !== undefined) tx.toWalletId = input.toWalletId;
     if (input.type !== undefined) tx.type = input.type;
     if (input.amount !== undefined) tx.amount = toMoneyString(input.amount);
     if (input.note !== undefined) tx.note = input.note?.trim() || null;
@@ -158,7 +211,7 @@ export class MockFinanceRepository implements FinanceRepository {
       tx.transactionDate = input.transactionDate;
     }
     tx.updatedAt = nowBangkok().toISOString();
-    return tx;
+    return { ...tx, toWalletId: tx.toWalletId ?? null };
   }
 
   async deleteTransaction(userId: string, id: string): Promise<boolean> {

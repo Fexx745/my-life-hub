@@ -7,6 +7,7 @@ import { checkAndSendBudgetAlert } from "@/modules/line";
 const updateTransactionSchema = z.object({
   categoryId: z.string().min(1).optional(),
   walletId: z.string().nullable().optional(),
+  toWalletId: z.string().nullable().optional(),
   type: z.enum(["INCOME", "EXPENSE", "TRANSFER"]).optional(),
   amount: z
     .union([z.string(), z.number()])

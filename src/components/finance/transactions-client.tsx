@@ -509,7 +509,9 @@ export function TransactionsClient() {
                               </span>
                               {tx.walletName && (
                                 <Badge variant="outline" className="text-[10px] hidden sm:inline-flex">
-                                  {tx.walletName}
+                                  {tx.type === "TRANSFER" && tx.toWalletName
+                                    ? `${tx.walletName} → ${tx.toWalletName}`
+                                    : tx.walletName}
                                 </Badge>
                               )}
                             </div>
@@ -547,7 +549,9 @@ export function TransactionsClient() {
                         <div className="sm:hidden">
                           {tx.walletName && (
                             <Badge variant="outline" className="text-[10px]">
-                              {tx.walletName}
+                              {tx.type === "TRANSFER" && tx.toWalletName
+                                ? `${tx.walletName} → ${tx.toWalletName}`
+                                : tx.walletName}
                             </Badge>
                           )}
                         </div>

@@ -14,10 +14,30 @@ export interface CategoryRecord {
 
 export interface WalletRecord {
   id: string;
-  userId: string;
+  userId: string | null;
   name: string;
+  color: string | null;
+  logoUrl: string | null;
   initialBalance: string;
   isActive: boolean;
+}
+
+export interface WalletWithBalance extends WalletRecord {
+  currentBalance: string;
+}
+
+export interface CreateWalletInput {
+  name: string;
+  color?: string | null;
+  logoUrl?: string | null;
+  initialBalance?: string;
+}
+
+export interface UpdateWalletInput {
+  name?: string;
+  color?: string | null;
+  logoUrl?: string | null;
+  initialBalance?: string;
 }
 
 export interface TransactionRecord {
@@ -25,6 +45,7 @@ export interface TransactionRecord {
   userId: string;
   categoryId: string;
   walletId: string | null;
+  toWalletId: string | null;
   type: TransactionType;
   amount: string;
   note: string | null;
@@ -38,6 +59,7 @@ export interface TransactionWithMeta extends TransactionRecord {
   categoryIcon: string;
   categoryColor: string;
   walletName: string | null;
+  toWalletName: string | null;
 }
 
 export interface MonthlyBudgetRecord {
@@ -61,6 +83,7 @@ export interface TransactionFilter {
 export interface CreateTransactionInput {
   categoryId: string;
   walletId?: string | null;
+  toWalletId?: string | null;
   type: TransactionType;
   amount: string;
   note?: string | null;
@@ -70,6 +93,7 @@ export interface CreateTransactionInput {
 export interface UpdateTransactionInput {
   categoryId?: string;
   walletId?: string | null;
+  toWalletId?: string | null;
   type?: TransactionType;
   amount?: string;
   note?: string | null;
@@ -186,6 +210,8 @@ export interface DashboardSummary {
   expenseChangePercent: number | null;
   incomeChangePercent: number | null;
   dailyBudgetInsight: DailyBudgetInsight;
+  wallets: WalletWithBalance[];
+  totalWalletBalance: string;
   categoryBreakdown: CategoryExpenseSlice[];
   dailyExpenses: DailyExpensePoint[];
   sixMonthComparison: SixMonthComparisonPoint[];

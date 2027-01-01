@@ -63,6 +63,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { WalletAvatar } from "@/components/finance/bank-presets";
 import { CategoryIcon } from "@/components/finance/category-icon";
 import { FINANCE_UPDATED_EVENT } from "@/components/finance/quick-add-drawer";
 import type {
@@ -523,6 +524,63 @@ export function DashboardClient() {
               </Card>
             );
           })()}
+
+          {/* Wallets Balance Strip */}
+          {summary.wallets && summary.wallets.length > 0 && (
+            <Card>
+              <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
+                <div>
+                  <CardTitle className="text-base">
+                    ยอดคงเหลือแยกตามบัญชี / กระเป๋าเงิน
+                  </CardTitle>
+                  <CardDescription>
+                    ยอดรวมทุกบัญชี{" "}
+                    <strong className="text-foreground">
+                      {formatTHB(summary.totalWalletBalance)}
+                    </strong>
+                  </CardDescription>
+                </div>
+                <a
+                  href="/settings"
+                  className="text-xs text-primary hover:underline"
+                >
+                  จัดการบัญชี
+                </a>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+                  {summary.wallets.map((w) => (
+                    <div
+                      key={w.id}
+                      className="flex items-center gap-2.5 rounded-lg border border-border p-2.5 bg-muted/20"
+                    >
+                      <WalletAvatar
+                        name={w.name}
+                        color={w.color}
+                        logoUrl={w.logoUrl}
+                        size="md"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs text-muted-foreground truncate">
+                          {w.name}
+                        </div>
+                        <div
+                          className={cn(
+                            "text-sm font-bold tabular-nums",
+                            Number(w.currentBalance) < 0
+                              ? "text-rose-600 dark:text-rose-400"
+                              : "text-foreground"
+                          )}
+                        >
+                          {formatTHB(w.currentBalance)}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Donut Chart + Budgets */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

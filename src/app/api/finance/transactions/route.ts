@@ -12,6 +12,7 @@ import { checkAndSendBudgetAlert } from "@/modules/line";
 const createTransactionSchema = z.object({
   categoryId: z.string().min(1, "กรุณาเลือกหมวดหมู่"),
   walletId: z.string().nullable().optional(),
+  toWalletId: z.string().nullable().optional(),
   type: z.enum(["INCOME", "EXPENSE", "TRANSFER"]),
   amount: z
     .union([z.string(), z.number()])

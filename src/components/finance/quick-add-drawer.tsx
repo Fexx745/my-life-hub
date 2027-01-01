@@ -31,6 +31,7 @@ const quickAddSchema = z.object({
   type: z.enum(["EXPENSE", "INCOME", "TRANSFER"]),
   categoryId: z.string().min(1, "กรุณาเลือกหมวดหมู่"),
   walletId: z.string().optional(),
+  toWalletId: z.string().optional(),
   amount: z
     .string()
     .min(1, "กรุณาระบุจำนวนเงิน")
@@ -86,6 +87,7 @@ export function QuickAddDrawer({
       type: "EXPENSE",
       categoryId: "",
       walletId: "",
+      toWalletId: "",
       amount: "",
       transactionDate: getTodayBangkokDateInput(),
       note: "",
@@ -143,6 +145,7 @@ export function QuickAddDrawer({
         type: editingTransaction.type,
         categoryId: editingTransaction.categoryId,
         walletId: editingTransaction.walletId ?? "",
+        toWalletId: editingTransaction.toWalletId ?? "",
         amount: String(Number(editingTransaction.amount)),
         transactionDate: datePart,
         note: editingTransaction.note ?? "",
@@ -152,6 +155,7 @@ export function QuickAddDrawer({
         type: "EXPENSE",
         categoryId: categories.find((c) => c.type === "EXPENSE")?.id ?? "",
         walletId: wallets[0]?.id ?? "",
+        toWalletId: wallets[1]?.id ?? "",
         amount: "",
         transactionDate: getTodayBangkokDateInput(),
         note: "",
@@ -182,6 +186,7 @@ export function QuickAddDrawer({
         type: values.type,
         categoryId: values.categoryId,
         walletId: values.walletId || null,
+        toWalletId: values.type === "TRANSFER" ? values.toWalletId || null : null,
         amount: values.amount,
         transactionDate: new Date(isoDate).toISOString(),
         note: values.note || null,
@@ -237,7 +242,7 @@ export function QuickAddDrawer({
                 [
                   { value: "EXPENSE", label: "รายจ่าย" },
                   { value: "INCOME", label: "รายรับ" },
-                  { value: "TRANSFER", label: "โอนย้าย" },
+                  { value: "TRANSFER", label: "โอน/กดเงินสด" },
                 ] as const
               ).map((item) => (
                 <button
@@ -341,31 +346,104 @@ export function QuickAddDrawer({
             </div>
 
             {/* Wallet & Date */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="qa-wallet">กระเป๋าเงิน</Label>
-                <select
-                  id="qa-wallet"
-                  className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  {...form.register("walletId")}
-                >
-                  <option value="">ไม่ระบุ</option>
-                  {wallets.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name}
-                    </option>
-                  ))}
-                </select>
+            {selectedType === "TRANSFER" ? (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs text-muted-foreground">
+                    โอนระหว่างบัญชี / กดเงินสดจาก ATM
+                  </Label>
+                  {wallets.some((w) => w.name.includes("เงินสด")) && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-6 px-2 text-[11px]"
+                      onClick={() => {
+                        const cashW = wallets.find((w) =>
+                          w.name.includes("เงินสด")
+                        );
+                        const bankW = wallets.find(
+                          (w) => !w.name.includes("เงินสด")
+                        );
+                        if (bankW) form.setValue("walletId", bankW.id);
+                        if (cashW) form.setValue("toWalletId", cashW.id);
+                        if (!form.getValues("note")) {
+                          form.setValue("note", "กดเงินสด (ATM)");
+                        }
+                      }}
+                    >
+                      กดเงินสด (ATM)
+                    </Button>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="qa-wallet">จากบัญชี (ต้นทาง)</Label>
+                    <select
+                      id="qa-wallet"
+                      className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      {...form.register("walletId")}
+                    >
+                      <option value="">ไม่ระบุ</option>
+                      {wallets.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="qa-to-wallet">ไปยังบัญชี (ปลายทาง)</Label>
+                    <select
+                      id="qa-to-wallet"
+                      className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      {...form.register("toWalletId")}
+                    >
+                      <option value="">ไม่ระบุ</option>
+                      {wallets.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="qa-date">วันที่</Label>
+                  <Input
+                    id="qa-date"
+                    type="date"
+                    {...form.register("transactionDate")}
+                  />
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="qa-date">วันที่</Label>
-                <Input
-                  id="qa-date"
-                  type="date"
-                  {...form.register("transactionDate")}
-                />
+            ) : (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="qa-wallet">บัญชี / กระเป๋าเงิน</Label>
+                  <select
+                    id="qa-wallet"
+                    className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    {...form.register("walletId")}
+                  >
+                    <option value="">ไม่ระบุ</option>
+                    {wallets.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="qa-date">วันที่</Label>
+                  <Input
+                    id="qa-date"
+                    type="date"
+                    {...form.register("transactionDate")}
+                  />
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Note */}
             <div className="space-y-1.5">

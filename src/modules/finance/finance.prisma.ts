@@ -6,6 +6,7 @@ import type {
   CreateCategoryInput,
   CreateSubscriptionInput,
   CreateTransactionInput,
+  CreateWalletInput,
   MonthlyBudgetRecord,
   SubscriptionRecord,
   TransactionFilter,
@@ -13,6 +14,7 @@ import type {
   UpdateCategoryInput,
   UpdateSubscriptionInput,
   UpdateTransactionInput,
+  UpdateWalletInput,
   UpsertBudgetInput,
   WalletRecord,
 } from "./finance.types";
@@ -24,6 +26,7 @@ function mapTransaction(t: any): TransactionRecord {
     userId: t.userId,
     categoryId: t.categoryId,
     walletId: t.walletId ?? null,
+    toWalletId: t.toWalletId ?? null,
     type: t.type,
     amount: toMoneyString(String(t.amount)),
     note: t.note ?? null,
@@ -120,17 +123,88 @@ export class PrismaFinanceRepository implements FinanceRepository {
   async listWallets(userId: string): Promise<WalletRecord[]> {
     const db = await this.db();
     const rows = await db.wallet.findMany({
-      where: { userId, isActive: true },
+      where: {
+        isActive: true,
+        OR: [{ userId: null }, { userId }],
+      },
       orderBy: { name: "asc" },
     });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return rows.map((w: any) => ({
       id: w.id,
-      userId: w.userId,
+      userId: w.userId ?? null,
       name: w.name,
+      color: w.color ?? null,
+      logoUrl: w.logoUrl ?? null,
       initialBalance: toMoneyString(String(w.initialBalance)),
       isActive: w.isActive,
     }));
+  }
+
+  async createWallet(
+    userId: string | null,
+    input: CreateWalletInput
+  ): Promise<WalletRecord> {
+    const db = await this.db();
+    const w = await db.wallet.create({
+      data: {
+        userId,
+        name: input.name.trim(),
+        color: input.color ?? null,
+        logoUrl: input.logoUrl ?? null,
+        initialBalance: toMoneyString(input.initialBalance ?? "0"),
+        isActive: true,
+      },
+    });
+    return {
+      id: w.id,
+      userId: w.userId ?? null,
+      name: w.name,
+      color: w.color ?? null,
+      logoUrl: w.logoUrl ?? null,
+      initialBalance: toMoneyString(String(w.initialBalance)),
+      isActive: w.isActive,
+    };
+  }
+
+  async updateWallet(
+    id: string,
+    input: UpdateWalletInput
+  ): Promise<WalletRecord | null> {
+    const db = await this.db();
+    const existing = await db.wallet.findFirst({
+      where: { id, isActive: true },
+    });
+    if (!existing) return null;
+    const w = await db.wallet.update({
+      where: { id },
+      data: {
+        ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+        ...(input.color !== undefined ? { color: input.color } : {}),
+        ...(input.logoUrl !== undefined ? { logoUrl: input.logoUrl } : {}),
+        ...(input.initialBalance !== undefined
+          ? { initialBalance: toMoneyString(input.initialBalance) }
+          : {}),
+      },
+    });
+    return {
+      id: w.id,
+      userId: w.userId ?? null,
+      name: w.name,
+      color: w.color ?? null,
+      logoUrl: w.logoUrl ?? null,
+      initialBalance: toMoneyString(String(w.initialBalance)),
+      isActive: w.isActive,
+    };
+  }
+
+  async deleteWallet(id: string): Promise<boolean> {
+    const db = await this.db();
+    const res = await db.wallet.updateMany({
+      where: { id, isActive: true },
+      data: { isActive: false },
+    });
+    return res.count > 0;
   }
 
   async listTransactions(
@@ -181,6 +255,7 @@ export class PrismaFinanceRepository implements FinanceRepository {
         userId,
         categoryId: input.categoryId,
         walletId: input.walletId ?? null,
+        toWalletId: input.toWalletId ?? null,
         type: input.type,
         amount: toMoneyString(input.amount),
         note: input.note?.trim() || null,
@@ -204,6 +279,9 @@ export class PrismaFinanceRepository implements FinanceRepository {
       data: {
         ...(input.categoryId !== undefined ? { categoryId: input.categoryId } : {}),
         ...(input.walletId !== undefined ? { walletId: input.walletId } : {}),
+        ...(input.toWalletId !== undefined
+          ? { toWalletId: input.toWalletId }
+          : {}),
         ...(input.type !== undefined ? { type: input.type } : {}),
         ...(input.amount !== undefined ? { amount: toMoneyString(input.amount) } : {}),
         ...(input.note !== undefined ? { note: input.note?.trim() || null } : {}),
