@@ -4,7 +4,7 @@ import * as React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Loader2 } from "lucide-react";
+import { Calculator, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { AmountCalculator } from "@/components/finance/amount-calculator";
 import { CategoryIcon } from "@/components/finance/category-icon";
 import type {
   CategoryRecord,
@@ -77,6 +78,7 @@ export function QuickAddDrawer({
   const [categories, setCategories] = React.useState<CategoryRecord[]>([]);
   const [wallets, setWallets] = React.useState<WalletRecord[]>([]);
   const [loadingMeta, setLoadingMeta] = React.useState(false);
+  const [showCalculator, setShowCalculator] = React.useState(false);
 
   const form = useForm<QuickAddFormValues>({
     resolver: zodResolver(quickAddSchema),
@@ -94,7 +96,10 @@ export function QuickAddDrawer({
   const selectedCategoryId = form.watch("categoryId");
 
   React.useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setShowCalculator(false);
+      return;
+    }
     let active = true;
     setLoadingMeta(true);
     fetch("/api/finance/meta")
@@ -128,7 +133,10 @@ export function QuickAddDrawer({
   }, [open, editingTransaction, form]);
 
   React.useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setShowCalculator(false);
+      return;
+    }
     if (editingTransaction) {
       const datePart = editingTransaction.transactionDate.slice(0, 10);
       form.reset({
@@ -250,7 +258,19 @@ export function QuickAddDrawer({
 
             {/* Amount */}
             <div className="space-y-1.5">
-              <Label htmlFor="qa-amount">จำนวนเงิน (บาท)</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="qa-amount">จำนวนเงิน (บาท)</Label>
+                <Button
+                  type="button"
+                  variant={showCalculator ? "secondary" : "ghost"}
+                  size="sm"
+                  className="h-7 gap-1 text-xs px-2"
+                  onClick={() => setShowCalculator((prev) => !prev)}
+                >
+                  <Calculator className="size-3.5" />
+                  {showCalculator ? "ซ่อนเครื่องคิดเลข" : "เครื่องคิดเลข"}
+                </Button>
+              </div>
               <Input
                 id="qa-amount"
                 type="number"
@@ -264,6 +284,15 @@ export function QuickAddDrawer({
                 <p className="text-xs text-destructive">
                   {form.formState.errors.amount.message}
                 </p>
+              )}
+              {showCalculator && (
+                <AmountCalculator
+                  initialValue={form.getValues("amount")}
+                  onApply={(val) => {
+                    form.setValue("amount", val, { shouldValidate: true });
+                    setShowCalculator(false);
+                  }}
+                />
               )}
             </div>
 

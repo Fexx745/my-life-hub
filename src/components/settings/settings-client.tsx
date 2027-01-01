@@ -11,6 +11,8 @@ import {
   KeyRound,
   Bell,
   LayoutGrid,
+  Send,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "@/components/providers/session-provider";
@@ -82,6 +84,30 @@ export function SettingsClient() {
   const [newPassword, setNewPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
   const [changingPwd, setChangingPwd] = React.useState(false);
+  const [testingLine, setTestingLine] = React.useState(false);
+
+  async function handleTestLineNotify() {
+    setTestingLine(true);
+    try {
+      const res = await fetch("/api/settings/test-line-notify", {
+        method: "POST",
+      });
+      const data = (await res.json()) as { message?: string; error?: string };
+      if (!res.ok) {
+        toast.error(data.error ?? "ส่งแจ้งเตือนทดสอบไม่สำเร็จ");
+        return;
+      }
+      toast.success(
+        isMockMode
+          ? "ส่งเข้า LINE Mock แล้ว (ดูได้ที่หน้า LINE Mock)"
+          : data.message ?? "ส่งข้อความทดสอบไปยัง LINE เรียบร้อยแล้ว"
+      );
+    } catch {
+      toast.error("เกิดข้อผิดพลาดในการเชื่อมต่อ");
+    } finally {
+      setTestingLine(false);
+    }
+  }
 
   async function handleChangePassword(e: React.FormEvent) {
     e.preventDefault();
@@ -260,10 +286,15 @@ export function SettingsClient() {
         {/* LINE Notifications */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <Bell className="size-4" />
-              การแจ้งเตือนผ่าน LINE
-            </CardTitle>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Bell className="size-4" />
+                การแจ้งเตือนผ่าน LINE
+              </CardTitle>
+              <Badge variant={user?.lineUserId ? "secondary" : "outline"}>
+                {user?.lineUserId ? "ผูกบัญชี LINE แล้ว" : "ยังไม่ผูกบัญชี LINE"}
+              </Badge>
+            </div>
             <CardDescription>
               เลือกประเภทการแจ้งเตือนที่ต้องการรับผ่าน LINE Official Account
             </CardDescription>
@@ -319,6 +350,27 @@ export function SettingsClient() {
                 checked={notifyDailyReminder}
                 onCheckedChange={setNotifyDailyReminder}
               />
+            </div>
+
+            <div className="pt-2 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <p className="text-xs text-muted-foreground">
+                ทดสอบส่งข้อความเข้าแชท LINE ทันที (ต้องแอดเพื่อนบอท LINE OA ก่อน)
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5 self-start sm:self-auto"
+                disabled={testingLine}
+                onClick={handleTestLineNotify}
+              >
+                {testingLine ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Send className="size-3.5" />
+                )}
+                ทดสอบส่งแจ้งเตือน LINE
+              </Button>
             </div>
           </CardContent>
         </Card>
