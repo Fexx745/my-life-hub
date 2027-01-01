@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Calculator, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { formatTHB } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,7 +25,7 @@ import type {
   CategoryRecord,
   TransactionType,
   TransactionWithMeta,
-  WalletRecord,
+  WalletWithBalance,
 } from "@/modules/finance/finance.types";
 
 const quickAddSchema = z.object({
@@ -77,7 +78,7 @@ export function QuickAddDrawer({
   onSaved,
 }: QuickAddDrawerProps) {
   const [categories, setCategories] = React.useState<CategoryRecord[]>([]);
-  const [wallets, setWallets] = React.useState<WalletRecord[]>([]);
+  const [wallets, setWallets] = React.useState<WalletWithBalance[]>([]);
   const [loadingMeta, setLoadingMeta] = React.useState(false);
   const [showCalculator, setShowCalculator] = React.useState(false);
 
@@ -96,6 +97,17 @@ export function QuickAddDrawer({
 
   const selectedType = form.watch("type");
   const selectedCategoryId = form.watch("categoryId");
+  const selectedWalletId = form.watch("walletId");
+  const selectedToWalletId = form.watch("toWalletId");
+
+  const sourceWallet = React.useMemo(
+    () => wallets.find((w) => w.id === selectedWalletId) ?? null,
+    [wallets, selectedWalletId]
+  );
+  const destWallet = React.useMemo(
+    () => wallets.find((w) => w.id === selectedToWalletId) ?? null,
+    [wallets, selectedToWalletId]
+  );
 
   React.useEffect(() => {
     if (!open) {
@@ -108,7 +120,10 @@ export function QuickAddDrawer({
       .then((res) => (res.ok ? res.json() : null))
       .then(
         (
-          data: { categories: CategoryRecord[]; wallets: WalletRecord[] } | null
+          data: {
+            categories: CategoryRecord[];
+            wallets: WalletWithBalance[];
+          } | null
         ) => {
           if (!active || !data) return;
           setCategories(data.categories);
@@ -301,7 +316,8 @@ export function QuickAddDrawer({
               )}
             </div>
 
-            {/* Category grid */}
+            {/* Category grid (hidden on TRANSFER for cleaner UI) */}
+            {selectedType !== "TRANSFER" && (
             <div className="space-y-1.5">
               <Label>หมวดหมู่</Label>
               {loadingMeta ? (
@@ -344,6 +360,7 @@ export function QuickAddDrawer({
                 </p>
               )}
             </div>
+            )}
 
             {/* Wallet & Date */}
             {selectedType === "TRANSFER" ? (
@@ -381,31 +398,64 @@ export function QuickAddDrawer({
                     <Label htmlFor="qa-wallet">จากบัญชี (ต้นทาง)</Label>
                     <select
                       id="qa-wallet"
-                      className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex h-9 w-full rounded-lg border border-input bg-background px-2.5 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       {...form.register("walletId")}
                     >
                       <option value="">ไม่ระบุ</option>
                       {wallets.map((w) => (
                         <option key={w.id} value={w.id}>
-                          {w.name}
+                          {w.name} ({formatTHB(w.currentBalance, { decimals: 0 })})
                         </option>
                       ))}
                     </select>
+                    {sourceWallet && (
+                      <div className="flex items-center justify-between text-[11px] text-muted-foreground px-0.5">
+                        <span>
+                          คงเหลือ{" "}
+                          <strong className="text-foreground tabular-nums">
+                            {formatTHB(sourceWallet.currentBalance)}
+                          </strong>
+                        </span>
+                        {Number(sourceWallet.currentBalance) > 0 && (
+                          <button
+                            type="button"
+                            className="text-primary hover:underline font-medium"
+                            onClick={() =>
+                              form.setValue(
+                                "amount",
+                                String(Number(sourceWallet.currentBalance)),
+                                { shouldValidate: true }
+                              )
+                            }
+                          >
+                            โอนหมด
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="qa-to-wallet">ไปยังบัญชี (ปลายทาง)</Label>
                     <select
                       id="qa-to-wallet"
-                      className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex h-9 w-full rounded-lg border border-input bg-background px-2.5 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       {...form.register("toWalletId")}
                     >
                       <option value="">ไม่ระบุ</option>
                       {wallets.map((w) => (
                         <option key={w.id} value={w.id}>
-                          {w.name}
+                          {w.name} ({formatTHB(w.currentBalance, { decimals: 0 })})
                         </option>
                       ))}
                     </select>
+                    {destWallet && (
+                      <div className="text-[11px] text-muted-foreground px-0.5">
+                        คงเหลือ{" "}
+                        <strong className="text-foreground tabular-nums">
+                          {formatTHB(destWallet.currentBalance)}
+                        </strong>
+                      </div>
+                    )}
                   </div>
                 </div>
                 <div className="space-y-1.5">
@@ -429,7 +479,7 @@ export function QuickAddDrawer({
                     <option value="">ไม่ระบุ</option>
                     {wallets.map((w) => (
                       <option key={w.id} value={w.id}>
-                        {w.name}
+                        {w.name} ({formatTHB(w.currentBalance, { decimals: 0 })})
                       </option>
                     ))}
                   </select>

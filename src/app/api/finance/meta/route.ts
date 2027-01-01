@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/modules/auth";
-import { getFinanceRepository } from "@/modules/finance";
+import { getFinanceRepository, getWalletsWithBalances } from "@/modules/finance";
 
 export async function GET() {
   const user = await getSessionUser();
@@ -9,9 +9,9 @@ export async function GET() {
   }
 
   const repo = await getFinanceRepository();
-  const [allCategories, wallets] = await Promise.all([
+  const [allCategories, walletData] = await Promise.all([
     repo.listCategories(user.id),
-    repo.listWallets(user.id),
+    getWalletsWithBalances(user.id),
   ]);
 
   const hidden = new Set(user.hiddenCategoryIds ?? []);
@@ -19,5 +19,9 @@ export async function GET() {
     (c) => !(c.userId === null && hidden.has(c.id))
   );
 
-  return NextResponse.json({ categories, wallets });
+  return NextResponse.json({
+    categories,
+    wallets: walletData.wallets,
+    totalWalletBalance: walletData.totalBalance,
+  });
 }
