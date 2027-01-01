@@ -5,6 +5,7 @@ import {
   getBillingCycleRange,
   getCurrentMonthYear,
   getPreviousMonthYear,
+  nowBangkok,
   toBangkok,
 } from "@/lib/date";
 import {
@@ -16,11 +17,13 @@ import {
   toMoneyString,
 } from "@/lib/money";
 import type { UserRecord } from "@/modules/auth/auth.types";
+import { getSavingsRepository } from "@/modules/savings";
 import { getFinanceRepository } from "./index";
 import type {
   BudgetProgressItem,
   CategoryExpenseSlice,
   CategoryRecord,
+  DailyBudgetInsight,
   DailyExpensePoint,
   DashboardSummary,
   SixMonthComparisonPoint,
@@ -77,15 +80,18 @@ export async function getDashboardSummary(
   }
   const oldestRange = getBillingCycleRange(sixMonths[0], user.billingCycleDay);
 
-  const [categories, wallets, allSixMonthTxs, budgetsRaw] = await Promise.all([
-    repo.listCategories(user.id),
-    repo.listWallets(user.id),
-    repo.listTransactions(user.id, {
-      startDate: oldestRange.start.toISOString(),
-      endDate: cycleEnd.toISOString(),
-    }),
-    repo.listBudgets(user.id, monthYear),
-  ]);
+  const savingsRepo = await getSavingsRepository();
+  const [categories, wallets, allSixMonthTxs, budgetsRaw, monthSavings] =
+    await Promise.all([
+      repo.listCategories(user.id),
+      repo.listWallets(user.id),
+      repo.listTransactions(user.id, {
+        startDate: oldestRange.start.toISOString(),
+        endDate: cycleEnd.toISOString(),
+      }),
+      repo.listBudgets(user.id, monthYear),
+      savingsRepo.listSavings(user.id, monthYear).catch(() => []),
+    ]);
 
   const enrichedAll = enrichTransactions(allSixMonthTxs, categories, wallets);
 
@@ -219,6 +225,53 @@ export async function getDashboardSummary(
     })
     .sort((a, b) => b.percent - a.percent);
 
+  // Daily remaining budget insight (handles 28/29/30/31-day months & billingCycleDay accurately)
+  const today = nowBangkok().startOf("day");
+  const startDay = cycleStart.startOf("day");
+  const endDay = cycleEnd.startOf("day");
+  const totalCycleDays = Math.max(1, endDay.diff(startDay, "day") + 1);
+
+  let cycleStatus: DailyBudgetInsight["cycleStatus"];
+  let elapsedDays: number;
+  let remainingDays: number;
+
+  if (today.isAfter(endDay, "day")) {
+    cycleStatus = "past";
+    elapsedDays = totalCycleDays;
+    remainingDays = 0;
+  } else if (today.isBefore(startDay, "day")) {
+    cycleStatus = "future";
+    elapsedDays = 0;
+    remainingDays = totalCycleDays;
+  } else {
+    cycleStatus = "current";
+    elapsedDays = Math.max(1, today.diff(startDay, "day") + 1);
+    remainingDays = Math.max(1, endDay.diff(today, "day") + 1);
+  }
+
+  const monthSavedDec = sumMoney(monthSavings.map((s) => s.amount));
+  const availableAfterSavingsDec = subMoney(netBalanceDec, monthSavedDec);
+
+  const safeDiv = (numerator: Decimal, days: number): string => {
+    if (days <= 0 || numerator.lessThanOrEqualTo(0)) return "0.00";
+    return toMoneyString(numerator.div(days));
+  };
+
+  const dailyBudgetInsight: DailyBudgetInsight = {
+    totalCycleDays,
+    elapsedDays,
+    remainingDays,
+    cycleStatus,
+    monthSaved: toMoneyString(monthSavedDec),
+    availableAfterSavings: toMoneyString(availableAfterSavingsDec),
+    dailyAllowance: safeDiv(netBalanceDec, remainingDays),
+    dailyAllowanceAfterSavings: safeDiv(availableAfterSavingsDec, remainingDays),
+    actualDailySpend:
+      elapsedDays > 0
+        ? toMoneyString(totalExpenseDec.div(elapsedDays))
+        : "0.00",
+  };
+
   return {
     monthYear,
     cycleStart: cycleStartIso,
@@ -228,6 +281,7 @@ export async function getDashboardSummary(
     netBalance: toMoneyString(netBalanceDec),
     expenseChangePercent: calcChangePercent(totalExpenseDec, prevExpenseDec),
     incomeChangePercent: calcChangePercent(totalIncomeDec, prevIncomeDec),
+    dailyBudgetInsight,
     categoryBreakdown,
     dailyExpenses,
     sixMonthComparison,

@@ -159,6 +159,18 @@ export interface BudgetProgressItem {
   status: "normal" | "warning80" | "exceeded100";
 }
 
+export interface DailyBudgetInsight {
+  totalCycleDays: number;
+  elapsedDays: number;
+  remainingDays: number;
+  cycleStatus: "past" | "current" | "future";
+  monthSaved: string;
+  availableAfterSavings: string;
+  dailyAllowance: string;
+  dailyAllowanceAfterSavings: string;
+  actualDailySpend: string;
+}
+
 export interface DashboardSummary {
   monthYear: string;
   cycleStart: string;
@@ -168,6 +180,7 @@ export interface DashboardSummary {
   netBalance: string;
   expenseChangePercent: number | null;
   incomeChangePercent: number | null;
+  dailyBudgetInsight: DailyBudgetInsight;
   categoryBreakdown: CategoryExpenseSlice[];
   dailyExpenses: DailyExpensePoint[];
   sixMonthComparison: SixMonthComparisonPoint[];

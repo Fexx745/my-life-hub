@@ -11,6 +11,7 @@ import {
   Wallet,
   Percent,
   AlertTriangle,
+  CalendarClock,
   Plus,
   X,
 } from "lucide-react";
@@ -95,6 +96,7 @@ export function DashboardClient() {
     string | null
   >(null);
   const [selectedDate, setSelectedDate] = React.useState<string | null>(null);
+  const [deductSavings, setDeductSavings] = React.useState(true);
 
   // Budget dialog state
   const [budgetDialogOpen, setBudgetDialogOpen] = React.useState(false);
@@ -384,6 +386,104 @@ export function DashboardClient() {
               </CardContent>
             </Card>
           </div>
+
+          {/* Daily Remaining Allowance Card */}
+          {(() => {
+            const insight = summary.dailyBudgetInsight;
+            const hasSavings = Number(insight.monthSaved) > 0;
+            const useAfterSavings = hasSavings && deductSavings;
+            const activeBalance = useAfterSavings
+              ? insight.availableAfterSavings
+              : summary.netBalance;
+            const activeDaily = useAfterSavings
+              ? insight.dailyAllowanceAfterSavings
+              : insight.dailyAllowance;
+            const isDeficit = Number(activeBalance) <= 0;
+
+            return (
+              <Card className="border-primary/25 bg-primary/[0.03]">
+                <CardContent className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <CalendarClock className="size-4 text-primary" />
+                      <span className="text-sm font-semibold">
+                        งบใช้จ่ายเฉลี่ยต่อวันที่เหลือ
+                      </span>
+                      <Badge variant="secondary" className="text-[11px]">
+                        {insight.cycleStatus === "past"
+                          ? `จบรอบบิลแล้ว (${insight.totalCycleDays} วัน)`
+                          : `เหลือ ${insight.remainingDays} / ${insight.totalCycleDays} วัน`}
+                      </Badge>
+                    </div>
+
+                    {insight.cycleStatus === "past" ? (
+                      <p className="text-xs text-muted-foreground">
+                        รอบบิลนี้จบลงแล้ว — เฉลี่ยใช้จ่ายจริงวันละ{" "}
+                        <strong className="text-foreground">
+                          {formatTHB(insight.actualDailySpend)}
+                        </strong>
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        จากยอดคงเหลือ{" "}
+                        <strong className="text-foreground">
+                          {formatTHB(activeBalance)}
+                        </strong>
+                        {useAfterSavings && (
+                          <span>
+                            {" "}
+                            (หักเงินเก็บ {formatTHB(insight.monthSaved, { decimals: 0 })} แล้ว)
+                          </span>
+                        )}
+                        {" • "}
+                        ที่ผ่านมาใช้เฉลี่ย{" "}
+                        <strong className="text-foreground">
+                          {formatTHB(insight.actualDailySpend)}/วัน
+                        </strong>
+                      </p>
+                    )}
+
+                    {hasSavings && insight.cycleStatus !== "past" && (
+                      <div className="pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setDeductSavings((prev) => !prev)}
+                          className="text-xs text-primary hover:underline"
+                        >
+                          {deductSavings
+                            ? "สลับเป็นดูแบบยังไม่หักเงินเก็บเดือนนี้"
+                            : "สลับเป็นหักเงินเก็บเดือนนี้ออกก่อน"}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {insight.cycleStatus !== "past" && (
+                    <div className="sm:text-right shrink-0">
+                      <div
+                        className={cn(
+                          "text-2xl sm:text-3xl font-bold tabular-nums",
+                          isDeficit
+                            ? "text-rose-600 dark:text-rose-400"
+                            : "text-emerald-600 dark:text-emerald-400"
+                        )}
+                      >
+                        {formatTHB(activeDaily)}
+                        <span className="text-xs font-normal text-muted-foreground ml-1">
+                          / วัน
+                        </span>
+                      </div>
+                      {isDeficit && (
+                        <div className="text-[11px] text-rose-600 dark:text-rose-400 font-medium">
+                          ยอดคงเหลือไม่พอสำหรับวันที่เหลือ
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })()}
 
           {/* Donut Chart + Budgets */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
