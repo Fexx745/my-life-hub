@@ -168,12 +168,18 @@ export class PrismaFinanceRepository implements FinanceRepository {
   }
 
   async updateWallet(
+    userId: string,
     id: string,
-    input: UpdateWalletInput
+    input: UpdateWalletInput,
+    isAdmin = false
   ): Promise<WalletRecord | null> {
     const db = await this.db();
     const existing = await db.wallet.findFirst({
-      where: { id, isActive: true },
+      where: {
+        id,
+        isActive: true,
+        OR: isAdmin ? [{ userId }, { userId: null }] : [{ userId }],
+      },
     });
     if (!existing) return null;
     const w = await db.wallet.update({
@@ -198,10 +204,18 @@ export class PrismaFinanceRepository implements FinanceRepository {
     };
   }
 
-  async deleteWallet(id: string): Promise<boolean> {
+  async deleteWallet(
+    userId: string,
+    id: string,
+    isAdmin = false
+  ): Promise<boolean> {
     const db = await this.db();
     const res = await db.wallet.updateMany({
-      where: { id, isActive: true },
+      where: {
+        id,
+        isActive: true,
+        OR: isAdmin ? [{ userId }, { userId: null }] : [{ userId }],
+      },
       data: { isActive: false },
     });
     return res.count > 0;

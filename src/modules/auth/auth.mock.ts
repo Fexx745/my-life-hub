@@ -77,23 +77,26 @@ export class MockAuthRepository implements AuthRepository {
     };
     store.users.push(user);
 
-    // Create default wallets for new user
-    store.wallets.push(
-      {
+    // Create initial wallets for new user
+    const walletsToCreate =
+      input.initialWallets && input.initialWallets.length > 0
+        ? input.initialWallets
+        : [
+            { name: "เงินสด", color: "#10b981" },
+            { name: "บัญชีธนาคาร", color: "#475569" },
+          ];
+
+    for (const w of walletsToCreate) {
+      store.wallets.push({
         id: `wallet-${randomUUID().slice(0, 8)}`,
         userId: user.id,
-        name: "เงินสด",
+        name: w.name.trim(),
+        color: w.color ?? null,
+        logoUrl: null,
         initialBalance: "0.00",
         isActive: true,
-      },
-      {
-        id: `wallet-${randomUUID().slice(0, 8)}`,
-        userId: user.id,
-        name: "บัญชีธนาคาร",
-        initialBalance: "0.00",
-        isActive: true,
-      }
-    );
+      });
+    }
 
     return user;
   }

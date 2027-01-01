@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { BANK_PRESETS } from "@/components/finance/bank-presets";
 
 interface LoginClientProps {
   isMockMode: boolean;
@@ -42,6 +43,10 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
   const [username, setUsername] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [displayName, setDisplayName] = React.useState("");
+  const [selectedBankCodes, setSelectedBankCodes] = React.useState<string[]>([
+    "CASH",
+    "KBANK",
+  ]);
   const [lineError, setLineError] = React.useState<string | null>(null);
   const [linkedLineToken, setLinkedLineToken] = React.useState<string | null>(
     null
@@ -99,6 +104,10 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
     try {
       const isRegister = authTab === "register";
       const url = isRegister ? "/api/auth/register" : "/api/auth/login";
+      const initialWallets = BANK_PRESETS.filter((b) =>
+        selectedBankCodes.includes(b.code)
+      ).map((b) => ({ name: b.name, color: b.color }));
+
       const payload = isRegister
         ? {
           username: username.trim(),
@@ -106,6 +115,8 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
           displayName: displayName.trim(),
           inviteCode: inviteCode.trim() || undefined,
           lineIdToken: linkedLineToken || undefined,
+          initialWallets:
+            initialWallets.length > 0 ? initialWallets : undefined,
         }
         : {
           username: username.trim(),
@@ -514,17 +525,56 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
                 </div>
 
                 {authTab === "register" && (
-                  <div className="space-y-1.5">
-                    <Label htmlFor="realInviteCode">
-                      รหัสเชิญ (ถ้ามี — ผู้ใช้คนแรกไม่ต้องใส่)
-                    </Label>
-                    <Input
-                      id="realInviteCode"
-                      placeholder="กรอกรหัสเชิญ (ถ้ามี)"
-                      value={inviteCode}
-                      onChange={(e) => setInviteCode(e.target.value)}
-                    />
-                  </div>
+                  <>
+                    <div className="space-y-1.5">
+                      <Label>เลือกบัญชีธนาคาร / กระเป๋าที่คุณใช้</Label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {BANK_PRESETS.map((bank) => {
+                          const checked = selectedBankCodes.includes(bank.code);
+                          return (
+                            <button
+                              key={bank.code}
+                              type="button"
+                              onClick={() =>
+                                setSelectedBankCodes((prev) =>
+                                  prev.includes(bank.code)
+                                    ? prev.filter((c) => c !== bank.code)
+                                    : [...prev, bank.code]
+                                )
+                              }
+                              className={cn(
+                                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors",
+                                checked
+                                  ? "border-primary bg-primary text-primary-foreground"
+                                  : "border-border text-muted-foreground hover:bg-muted"
+                              )}
+                            >
+                              <span
+                                className="size-2 rounded-full"
+                                style={{ backgroundColor: bank.color }}
+                              />
+                              {bank.code === "CASH" ? "เงินสด" : bank.code}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        เพิ่ม แก้ไข หรืออัปโหลดโลโก้ธนาคารทีหลังได้ในหน้าตั้งค่า
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="realInviteCode">
+                        รหัสเชิญ (ถ้ามี — ผู้ใช้คนแรกไม่ต้องใส่)
+                      </Label>
+                      <Input
+                        id="realInviteCode"
+                        placeholder="กรอกรหัสเชิญ (ถ้ามี)"
+                        value={inviteCode}
+                        onChange={(e) => setInviteCode(e.target.value)}
+                      />
+                    </div>
+                  </>
                 )}
 
                 <Button

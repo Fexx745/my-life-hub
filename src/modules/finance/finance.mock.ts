@@ -104,11 +104,18 @@ export class MockFinanceRepository implements FinanceRepository {
   }
 
   async updateWallet(
+    userId: string,
     id: string,
-    input: UpdateWalletInput
+    input: UpdateWalletInput,
+    isAdmin = false
   ): Promise<WalletRecord | null> {
     const store = getMockStore();
-    const w = store.wallets.find((item) => item.id === id && item.isActive);
+    const w = store.wallets.find(
+      (item) =>
+        item.id === id &&
+        item.isActive &&
+        (item.userId === userId || (isAdmin && item.userId === null))
+    );
     if (!w) return null;
     if (input.name !== undefined) w.name = input.name.trim();
     if (input.color !== undefined) w.color = input.color;
@@ -119,9 +126,18 @@ export class MockFinanceRepository implements FinanceRepository {
     return { ...w, color: w.color ?? null, logoUrl: w.logoUrl ?? null };
   }
 
-  async deleteWallet(id: string): Promise<boolean> {
+  async deleteWallet(
+    userId: string,
+    id: string,
+    isAdmin = false
+  ): Promise<boolean> {
     const store = getMockStore();
-    const w = store.wallets.find((item) => item.id === id && item.isActive);
+    const w = store.wallets.find(
+      (item) =>
+        item.id === id &&
+        item.isActive &&
+        (item.userId === userId || (isAdmin && item.userId === null))
+    );
     if (!w) return false;
     w.isActive = false;
     return true;

@@ -47,11 +47,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   const user = await getSessionUser();
-  if (!user || user.status !== "ACTIVE" || user.role !== "ADMIN") {
-    return NextResponse.json(
-      { error: "เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้นที่เพิ่มบัญชีธนาคารได้" },
-      { status: 403 }
-    );
+  if (!user || user.status !== "ACTIVE") {
+    return NextResponse.json({ error: "ไม่ได้รับอนุญาต" }, { status: 401 });
   }
 
   const body = await request.json().catch(() => null);
@@ -64,7 +61,6 @@ export async function POST(request: Request) {
   }
 
   const repo = await getFinanceRepository();
-  // userId = null -> shared bank account visible to all users
-  const wallet = await repo.createWallet(null, parsed.data);
+  const wallet = await repo.createWallet(user.id, parsed.data);
   return NextResponse.json({ wallet }, { status: 201 });
 }

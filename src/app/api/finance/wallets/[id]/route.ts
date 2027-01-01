@@ -38,11 +38,8 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   const user = await getSessionUser();
-  if (!user || user.status !== "ACTIVE" || user.role !== "ADMIN") {
-    return NextResponse.json(
-      { error: "เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้นที่แก้ไขบัญชีธนาคารได้" },
-      { status: 403 }
-    );
+  if (!user || user.status !== "ACTIVE") {
+    return NextResponse.json({ error: "ไม่ได้รับอนุญาต" }, { status: 401 });
   }
 
   const { id } = await context.params;
@@ -56,7 +53,12 @@ export async function PATCH(
   }
 
   const repo = await getFinanceRepository();
-  const wallet = await repo.updateWallet(id, parsed.data);
+  const wallet = await repo.updateWallet(
+    user.id,
+    id,
+    parsed.data,
+    user.role === "ADMIN"
+  );
   if (!wallet) {
     return NextResponse.json({ error: "ไม่พบบัญชีที่ต้องการแก้ไข" }, { status: 404 });
   }
@@ -69,16 +71,13 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   const user = await getSessionUser();
-  if (!user || user.status !== "ACTIVE" || user.role !== "ADMIN") {
-    return NextResponse.json(
-      { error: "เฉพาะผู้ดูแลระบบ (ADMIN) เท่านั้นที่ลบบัญชีธนาคารได้" },
-      { status: 403 }
-    );
+  if (!user || user.status !== "ACTIVE") {
+    return NextResponse.json({ error: "ไม่ได้รับอนุญาต" }, { status: 401 });
   }
 
   const { id } = await context.params;
   const repo = await getFinanceRepository();
-  const ok = await repo.deleteWallet(id);
+  const ok = await repo.deleteWallet(user.id, id, user.role === "ADMIN");
   if (!ok) {
     return NextResponse.json({ error: "ไม่พบบัญชีที่ต้องการลบ" }, { status: 404 });
   }

@@ -34,10 +34,12 @@ export interface FinanceRepository {
     input: CreateWalletInput
   ): Promise<WalletRecord>;
   updateWallet(
+    userId: string,
     id: string,
-    input: UpdateWalletInput
+    input: UpdateWalletInput,
+    isAdmin?: boolean
   ): Promise<WalletRecord | null>;
-  deleteWallet(id: string): Promise<boolean>;
+  deleteWallet(userId: string, id: string, isAdmin?: boolean): Promise<boolean>;
   listTransactions(
     userId: string,
     filter?: TransactionFilter

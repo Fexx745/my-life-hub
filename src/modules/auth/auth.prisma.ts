@@ -110,6 +110,18 @@ export class PrismaAuthRepository implements AuthRepository {
 
   async createUser(input: CreateUserInput): Promise<UserRecord> {
     const db = await this.db();
+    const walletsToCreate =
+      input.initialWallets && input.initialWallets.length > 0
+        ? input.initialWallets.map((w) => ({
+            name: w.name.trim(),
+            color: w.color ?? null,
+            initialBalance: 0,
+          }))
+        : [
+            { name: "เงินสด", color: "#10b981", initialBalance: 0 },
+            { name: "บัญชีธนาคาร", color: "#475569", initialBalance: 0 },
+          ];
+
     const user = await db.user.create({
       data: {
         lineUserId: input.lineUserId ?? null,
@@ -120,10 +132,7 @@ export class PrismaAuthRepository implements AuthRepository {
         role: input.role ?? "MEMBER",
         status: input.status ?? "PENDING",
         wallets: {
-          create: [
-            { name: "เงินสด", initialBalance: 0 },
-            { name: "บัญชีธนาคาร", initialBalance: 0 },
-          ],
+          create: walletsToCreate,
         },
       },
     });

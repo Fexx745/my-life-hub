@@ -49,6 +49,7 @@ export interface CreateUserInput {
   avatarUrl?: string | null;
   role?: UserRole;
   status?: UserStatus;
+  initialWallets?: Array<{ name: string; color?: string | null }>;
 }
 
 export interface UpdateUserSettingsInput {

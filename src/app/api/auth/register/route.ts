@@ -26,6 +26,15 @@ const registerSchema = z.object({
     .max(60),
   inviteCode: z.string().trim().optional(),
   lineIdToken: z.string().min(1).optional(),
+  initialWallets: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(60),
+        color: z.string().nullable().optional(),
+      })
+    )
+    .max(15)
+    .optional(),
 });
 
 export async function POST(request: Request) {
@@ -80,6 +89,7 @@ export async function POST(request: Request) {
     avatarUrl,
     role: isFirstUser ? "ADMIN" : "MEMBER",
     status: isFirstUser ? "ACTIVE" : "PENDING",
+    initialWallets: parsed.data.initialWallets,
   });
 
   if (!isFirstUser && parsed.data.inviteCode) {

@@ -169,20 +169,16 @@ export function WalletsManager() {
         <div>
           <CardTitle className="text-base flex items-center gap-2">
             <Landmark className="size-4" />
-            บัญชีธนาคาร / กระเป๋าเงิน (ใช้ร่วมกันทุกคน)
+            จัดการบัญชีธนาคาร / กระเป๋าเงิน
           </CardTitle>
           <CardDescription>
-            {isAdmin
-              ? "แอดมินเพิ่ม/แก้ไขบัญชีธนาคารและอัปโหลดโลโก้ให้ทุกคนใช้งานร่วมกัน (ยอดเงินแยกตามบัญชีของแต่ละคน)"
-              : "รายชื่อบัญชีธนาคารกลางที่แอดมินตั้งค่าไว้ (ยอดคงเหลือด้านล่างคำนวณจากรายการของคุณเท่านั้น)"}
+            เพิ่ม แก้ไข หรือลบบัญชีธนาคารส่วนตัว (KBank, SCB, กรุงไทย, เงินสด) พร้อมอัปโหลดโลโก้และดูยอดคงเหลือจริง
           </CardDescription>
         </div>
-        {isAdmin && (
-          <Button size="sm" variant="outline" className="gap-1" onClick={openCreate}>
-            <Plus className="size-3.5" />
-            เพิ่มบัญชี
-          </Button>
-        )}
+        <Button size="sm" variant="outline" className="gap-1" onClick={openCreate}>
+          <Plus className="size-3.5" />
+          เพิ่มบัญชี
+        </Button>
       </CardHeader>
 
       <CardContent className="space-y-3">
@@ -238,7 +234,7 @@ export function WalletsManager() {
                       >
                         {formatTHB(w.currentBalance)}
                       </span>
-                      {isAdmin && (
+                      {(w.userId === user?.id || isAdmin) && (
                         <>
                           <Button
                             type="button"
