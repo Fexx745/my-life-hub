@@ -135,18 +135,26 @@ export async function getDashboardSummary(
   const oldestRange = getBillingCycleRange(sixMonths[0], user.billingCycleDay);
 
   const savingsRepo = await getSavingsRepository();
-  const [categories, wallets, allSixMonthTxs, budgetsRaw, monthSavings, walletBalances] =
-    await Promise.all([
-      repo.listCategories(user.id),
-      repo.listWallets(user.id),
-      repo.listTransactions(user.id, {
-        startDate: oldestRange.start.toISOString(),
-        endDate: cycleEnd.toISOString(),
-      }),
-      repo.listBudgets(user.id, monthYear),
-      savingsRepo.listSavings(user.id, monthYear).catch(() => []),
-      getWalletsWithBalances(user.id),
-    ]);
+  const [
+    categories,
+    wallets,
+    allSixMonthTxs,
+    budgetsRaw,
+    monthSavings,
+    walletBalances,
+    userSubscriptions,
+  ] = await Promise.all([
+    repo.listCategories(user.id),
+    repo.listWallets(user.id),
+    repo.listTransactions(user.id, {
+      startDate: oldestRange.start.toISOString(),
+      endDate: cycleEnd.toISOString(),
+    }),
+    repo.listBudgets(user.id, monthYear),
+    savingsRepo.listSavings(user.id, monthYear).catch(() => []),
+    getWalletsWithBalances(user.id),
+    repo.listSubscriptions(user.id).catch(() => []),
+  ]);
 
   const enrichedAll = enrichTransactions(allSixMonthTxs, categories, wallets);
 
@@ -305,7 +313,17 @@ export async function getDashboardSummary(
   }
 
   const monthSavedDec = sumMoney(monthSavings.map((s) => s.amount));
-  const availableAfterSavingsDec = subMoney(netBalanceDec, monthSavedDec);
+  const unpaidSubs =
+    cycleStatus === "past"
+      ? []
+      : userSubscriptions.filter(
+          (s) => s.isActive && s.lastPaidMonth !== monthYear
+        );
+  const unpaidSubsDec = sumMoney(unpaidSubs.map((s) => s.amount));
+  const availableAfterSavingsDec = subMoney(
+    subMoney(netBalanceDec, monthSavedDec),
+    unpaidSubsDec
+  );
 
   const todayKey = today.format("YYYY-MM-DD");
   const todaySpentDec =
@@ -351,6 +369,8 @@ export async function getDashboardSummary(
     remainingDays,
     cycleStatus,
     monthSaved: toMoneyString(monthSavedDec),
+    unpaidSubscriptionsTotal: toMoneyString(unpaidSubsDec),
+    unpaidSubscriptionsCount: unpaidSubs.length,
     availableAfterSavings: toMoneyString(availableAfterSavingsDec),
     dailyAllowance: toMoneyString(safeDiv(netBalanceDec, remainingDays)),
     dailyAllowanceAfterSavings: toMoneyString(

@@ -65,7 +65,7 @@ export function WalletAvatar({
 }) {
   const sizeClass =
     size === "sm"
-      ? "size-6 text-[9px]"
+      ? "size-5 text-[7px]"
       : size === "lg"
         ? "size-11 text-xs"
         : "size-8 text-[10px]";
@@ -88,7 +88,7 @@ export function WalletAvatar({
   return (
     <span
       className={cn(
-        "rounded-lg flex items-center justify-center font-bold text-white shrink-0 select-none",
+        "rounded-lg flex items-center justify-center font-bold text-white shrink-0 select-none overflow-hidden leading-none tracking-tighter",
         sizeClass,
         className
       )}

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "@/components/providers/session-provider";
+import { APP_COMMIT, APP_VERSION } from "@/lib/app-version";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -502,6 +503,14 @@ export function SettingsClient() {
           </CardContent>
         </Card>
       )}
+
+      {/* App Version Footer */}
+      <div className="flex items-center justify-between rounded-lg border border-border/60 bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground">
+        <span>My Life Hub</span>
+        <span className="tabular-nums font-medium">
+          v{APP_VERSION} <span className="opacity-70">({APP_COMMIT})</span>
+        </span>
+      </div>
     </div>
   );
 }

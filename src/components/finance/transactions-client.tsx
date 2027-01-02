@@ -40,6 +40,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CategoryIcon } from "@/components/finance/category-icon";
 import {
@@ -370,31 +377,54 @@ export function TransactionsClient() {
               />
             </div>
 
-            <select
-              aria-label="กรองตามประเภท"
-              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm"
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
+            <Select
+              value={typeFilter || "ALL"}
+              onValueChange={(val) =>
+                setTypeFilter(!val || val === "ALL" ? "" : val)
+              }
             >
-              <option value="">ทุกประเภท</option>
-              <option value="EXPENSE">รายจ่าย</option>
-              <option value="INCOME">รายรับ</option>
-              <option value="TRANSFER">โอนย้าย</option>
-            </select>
+              <SelectTrigger aria-label="กรองตามประเภท" className="w-full h-9">
+                <SelectValue>
+                  {typeFilter === "EXPENSE"
+                    ? "รายจ่าย"
+                    : typeFilter === "INCOME"
+                      ? "รายรับ"
+                      : typeFilter === "TRANSFER"
+                        ? "โอนย้าย"
+                        : "ทุกประเภท"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">ทุกประเภท</SelectItem>
+                <SelectItem value="EXPENSE">รายจ่าย</SelectItem>
+                <SelectItem value="INCOME">รายรับ</SelectItem>
+                <SelectItem value="TRANSFER">โอนย้าย</SelectItem>
+              </SelectContent>
+            </Select>
 
-            <select
-              aria-label="กรองตามหมวดหมู่"
-              className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm"
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
+            <Select
+              value={categoryFilter || "ALL"}
+              onValueChange={(val) =>
+                setCategoryFilter(!val || val === "ALL" ? "" : val)
+              }
             >
-              <option value="">ทุกหมวดหมู่</option>
-              {categories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger aria-label="กรองตามหมวดหมู่" className="w-full h-9">
+                <SelectValue>
+                  {categoryFilter
+                    ? (categories.find((c) => c.id === categoryFilter)?.name ??
+                      "ทุกหมวดหมู่")
+                    : "ทุกหมวดหมู่"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">ทุกหมวดหมู่</SelectItem>
+                {categories.map((cat) => (
+                  <SelectItem key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </CardContent>
       </Card>
@@ -765,37 +795,52 @@ export function TransactionsClient() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {incomeCategories.length > 0 && (
                   <div className="space-y-1.5">
-                    <Label htmlFor="reimb-category">หมวดหมู่รายรับ</Label>
-                    <select
-                      id="reimb-category"
-                      className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm"
+                    <Label>หมวดหมู่รายรับ</Label>
+                    <Select
                       value={reimburseCategoryId}
-                      onChange={(e) => setReimburseCategoryId(e.target.value)}
+                      onValueChange={(val) =>
+                        setReimburseCategoryId(val ?? "")
+                      }
                     >
-                      {incomeCategories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger className="w-full h-9">
+                        <SelectValue>
+                          {incomeCategories.find(
+                            (c) => c.id === reimburseCategoryId
+                          )?.name ?? "เลือกหมวดหมู่"}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {incomeCategories.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {c.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                 )}
 
                 {wallets.length > 0 && (
                   <div className="space-y-1.5">
-                    <Label htmlFor="reimb-wallet">รับเงินคืนเข้ากระเป๋า</Label>
-                    <select
-                      id="reimb-wallet"
-                      className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm"
+                    <Label>รับเงินคืนเข้ากระเป๋า</Label>
+                    <Select
                       value={reimburseWalletId}
-                      onChange={(e) => setReimburseWalletId(e.target.value)}
+                      onValueChange={(val) => setReimburseWalletId(val ?? "")}
                     >
-                      {wallets.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.name}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger className="w-full h-9">
+                        <SelectValue>
+                          {wallets.find((w) => w.id === reimburseWalletId)
+                            ?.name ?? "เลือกกระเป๋า"}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {wallets.map((w) => (
+                          <SelectItem key={w.id} value={w.id}>
+                            {w.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                 )}
               </div>

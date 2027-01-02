@@ -149,6 +149,7 @@ model Subscription {
   category          Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   isActive          Boolean   @default(true)
   lastNotifiedMonth String?
+  lastPaidMonth     String?
 
   @@index([userId, isActive])
 }

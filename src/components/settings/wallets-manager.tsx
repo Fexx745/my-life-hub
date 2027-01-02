@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Plus, Pencil, Trash2, Landmark, Upload, X } from "lucide-react";
+import { Plus, Pencil, Trash2, Landmark, Upload, X, Scale } from "lucide-react";
 import { toast } from "sonner";
 import { formatTHB } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -24,11 +24,23 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   BANK_PRESETS,
   WalletAvatar,
   compressLogoFile,
 } from "@/components/finance/bank-presets";
-import type { WalletWithBalance } from "@/modules/finance/finance.types";
+import { CategoryIcon } from "@/components/finance/category-icon";
+import { dispatchFinanceUpdated } from "@/components/finance/quick-add-drawer";
+import type {
+  CategoryRecord,
+  WalletWithBalance,
+} from "@/modules/finance/finance.types";
 
 const COLOR_SWATCHES = [
   "#138f2d",
@@ -47,6 +59,7 @@ export function WalletsManager() {
   const { user } = useSession();
   const isAdmin = user?.role === "ADMIN";
   const [wallets, setWallets] = React.useState<WalletWithBalance[]>([]);
+  const [categories, setCategories] = React.useState<CategoryRecord[]>([]);
   const [totalBalance, setTotalBalance] = React.useState("0.00");
   const [loading, setLoading] = React.useState(true);
 
@@ -58,6 +71,18 @@ export function WalletsManager() {
   const [initialBalance, setInitialBalance] = React.useState("0");
   const [saving, setSaving] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  // Balance Reconciliation Dialog
+  const [adjusting, setAdjusting] = React.useState<WalletWithBalance | null>(
+    null
+  );
+  const [actualBalance, setActualBalance] = React.useState("");
+  const [adjustMode, setAdjustMode] = React.useState<
+    "ADJUST_INITIAL" | "CREATE_TRANSACTION"
+  >("ADJUST_INITIAL");
+  const [adjustCategoryId, setAdjustCategoryId] = React.useState("");
+  const [adjustNote, setAdjustNote] = React.useState("");
+  const [adjustSaving, setAdjustSaving] = React.useState(false);
 
   const fetchWallets = React.useCallback(async () => {
     setLoading(true);
@@ -78,6 +103,13 @@ export function WalletsManager() {
 
   React.useEffect(() => {
     fetchWallets();
+    fetch("/api/finance/meta", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { categories?: CategoryRecord[] } | null) => {
+        if (data?.categories) {
+          setCategories(data.categories);
+        }
+      });
   }, [fetchWallets]);
 
   function openCreate() {
@@ -96,6 +128,85 @@ export function WalletsManager() {
     setLogoUrl(w.logoUrl ?? null);
     setInitialBalance(String(Number(w.initialBalance)));
     setDialogOpen(true);
+  }
+
+  function openAdjust(w: WalletWithBalance) {
+    setAdjusting(w);
+    setActualBalance(String(Number(w.currentBalance)));
+    setAdjustMode("ADJUST_INITIAL");
+    setAdjustCategoryId("");
+    setAdjustNote("");
+  }
+
+  const adjustDiff = React.useMemo(() => {
+    if (!adjusting) return 0;
+    const parsed = Number(actualBalance);
+    if (actualBalance.trim() === "" || Number.isNaN(parsed)) return 0;
+    return parsed - Number(adjusting.currentBalance);
+  }, [adjusting, actualBalance]);
+
+  const adjustTxType: "INCOME" | "EXPENSE" =
+    adjustDiff >= 0 ? "INCOME" : "EXPENSE";
+
+  const adjustCategories = React.useMemo(
+    () => categories.filter((c) => c.type === adjustTxType),
+    [categories, adjustTxType]
+  );
+
+  React.useEffect(() => {
+    if (adjustMode !== "CREATE_TRANSACTION") return;
+    if (adjustCategories.some((c) => c.id === adjustCategoryId)) return;
+    const preferred =
+      adjustCategories.find((c) => c.name.includes("อื่นๆ")) ||
+      adjustCategories[0];
+    setAdjustCategoryId(preferred?.id ?? "");
+  }, [adjustMode, adjustCategories, adjustCategoryId]);
+
+  async function handleConfirmAdjust(e: React.FormEvent) {
+    e.preventDefault();
+    if (!adjusting) return;
+    if (actualBalance.trim() === "" || Number.isNaN(Number(actualBalance))) {
+      toast.error("กรุณาระบุยอดเงินจริงในบัญชีให้ถูกต้อง");
+      return;
+    }
+
+    setAdjustSaving(true);
+    try {
+      const res = await fetch(`/api/finance/wallets/${adjusting.id}/adjust`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          actualBalance: actualBalance.trim(),
+          mode: adjustMode,
+          categoryId:
+            adjustMode === "CREATE_TRANSACTION" && adjustCategoryId
+              ? adjustCategoryId
+              : undefined,
+          note:
+            adjustMode === "CREATE_TRANSACTION" && adjustNote.trim()
+              ? adjustNote.trim()
+              : undefined,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+      };
+      if (!res.ok) {
+        toast.error(data.error ?? "ปรับยอดบัญชีไม่สำเร็จ");
+        return;
+      }
+
+      toast.success(
+        data.message ??
+          `ปรับยอด "${adjusting.name}" เป็น ${formatTHB(actualBalance)} เรียบร้อยแล้ว`
+      );
+      setAdjusting(null);
+      dispatchFinanceUpdated();
+      fetchWallets();
+    } finally {
+      setAdjustSaving(false);
+    }
   }
 
   async function handleLogoFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -236,6 +347,16 @@ export function WalletsManager() {
                       </span>
                       {(w.userId === user?.id || isAdmin) && (
                         <>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 px-2 text-[11px] gap-1"
+                            onClick={() => openAdjust(w)}
+                          >
+                            <Scale className="size-3" />
+                            ปรับยอด
+                          </Button>
                           <Button
                             type="button"
                             variant="ghost"
@@ -398,6 +519,210 @@ export function WalletsManager() {
               {editing ? "บันทึกการแก้ไข" : "เพิ่มบัญชี"}
             </Button>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Balance Reconciliation Dialog */}
+      <Dialog
+        open={Boolean(adjusting)}
+        onOpenChange={(open) => {
+          if (!open) setAdjusting(null);
+        }}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>ปรับยอดคงเหลือจริง</DialogTitle>
+            <DialogDescription>
+              กรอกยอดเงินล่าสุดจากแอปธนาคาร ระบบจะคำนวณส่วนต่างและปรับยอดให้ตรงทันที
+            </DialogDescription>
+          </DialogHeader>
+
+          {adjusting && (() => {
+            const selectedAdjustCat = adjustCategories.find(
+              (c) => c.id === adjustCategoryId
+            );
+
+            return (
+              <form onSubmit={handleConfirmAdjust} className="space-y-4">
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 p-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <WalletAvatar
+                      name={adjusting.name}
+                      color={adjusting.color}
+                      logoUrl={adjusting.logoUrl}
+                      size="md"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold truncate">
+                        {adjusting.name}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        ยอดในระบบปัจจุบัน
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-base font-bold tabular-nums shrink-0">
+                    {formatTHB(adjusting.currentBalance)}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="adjust-actual">
+                    ยอดเงินจริงล่าสุดในบัญชี (บาท)
+                  </Label>
+                  <Input
+                    id="adjust-actual"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    placeholder="เช่น 15420.50"
+                    value={actualBalance}
+                    onChange={(e) => setActualBalance(e.target.value)}
+                  />
+                  {adjustDiff !== 0 ? (
+                    <p
+                      className={cn(
+                        "text-xs font-medium tabular-nums",
+                        adjustDiff > 0
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-rose-600 dark:text-rose-400"
+                      )}
+                    >
+                      ส่วนต่าง: {adjustDiff > 0 ? "+" : ""}
+                      {formatTHB(adjustDiff)}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      ยอดตรงกับในระบบปัจจุบันอยู่แล้ว
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-xs">วิธีการปรับยอด</Label>
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => setAdjustMode("ADJUST_INITIAL")}
+                      className={cn(
+                        "w-full text-left rounded-lg border p-3 transition-colors",
+                        adjustMode === "ADJUST_INITIAL"
+                          ? "border-primary bg-primary/5"
+                          : "border-border hover:bg-muted/40"
+                      )}
+                    >
+                      <div className="text-xs font-semibold">
+                        ปรับยอดตั้งต้นอัตโนมัติ (แนะนำ)
+                      </div>
+                      <div className="text-[11px] text-muted-foreground mt-0.5">
+                        ยอดบัญชีตรงทันที โดยไม่ทำให้กราฟรายรับ-รายจ่ายและงบเดือนนี้เพี้ยน
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setAdjustMode("CREATE_TRANSACTION")}
+                      className={cn(
+                        "w-full text-left rounded-lg border p-3 transition-colors",
+                        adjustMode === "CREATE_TRANSACTION"
+                          ? "border-primary bg-primary/5"
+                          : "border-border hover:bg-muted/40"
+                      )}
+                    >
+                      <div className="text-xs font-semibold">
+                        ลงรายการปรับยอดในวันนี้ ({adjustDiff >= 0 ? "รายรับ" : "รายจ่าย"})
+                      </div>
+                      <div className="text-[11px] text-muted-foreground mt-0.5">
+                        สร้างรายการส่วนต่างเก็บประวัติไว้ในหน้ารายการ (มีผลกับยอดเดือนนี้)
+                      </div>
+                    </button>
+                  </div>
+                </div>
+
+                {adjustMode === "CREATE_TRANSACTION" && adjustDiff !== 0 && (
+                  <div className="space-y-3 pt-1">
+                    <div className="space-y-1.5">
+                      <Label>
+                        หมวดหมู่ ({adjustTxType === "INCOME" ? "รายรับ" : "รายจ่าย"})
+                      </Label>
+                      <Select
+                        value={adjustCategoryId}
+                        onValueChange={(v) => setAdjustCategoryId(v ?? "")}
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue>
+                            {selectedAdjustCat ? (
+                              <span className="inline-flex items-center gap-2">
+                                <span
+                                  className="size-4 rounded-full flex items-center justify-center text-white shrink-0"
+                                  style={{
+                                    backgroundColor: selectedAdjustCat.color,
+                                  }}
+                                >
+                                  <CategoryIcon
+                                    name={selectedAdjustCat.icon}
+                                    className="size-2.5"
+                                  />
+                                </span>
+                                <span>{selectedAdjustCat.name}</span>
+                              </span>
+                            ) : (
+                              "เลือกหมวดหมู่"
+                            )}
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {adjustCategories.map((c) => (
+                            <SelectItem key={c.id} value={c.id}>
+                              <span className="inline-flex items-center gap-2">
+                                <span
+                                  className="size-4 rounded-full flex items-center justify-center text-white shrink-0"
+                                  style={{ backgroundColor: c.color }}
+                                >
+                                  <CategoryIcon
+                                    name={c.icon}
+                                    className="size-2.5"
+                                  />
+                                </span>
+                                <span>{c.name}</span>
+                              </span>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="adjust-note">หมายเหตุ (ไม่บังคับ)</Label>
+                      <Input
+                        id="adjust-note"
+                        placeholder="ปรับยอดบัญชีให้ตรงกับยอดจริง"
+                        value={adjustNote}
+                        onChange={(e) => setAdjustNote(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setAdjusting(null)}
+                    disabled={adjustSaving}
+                  >
+                    ยกเลิก
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={adjustSaving || adjustDiff === 0}
+                  >
+                    {adjustSaving ? "กำลังปรับยอด..." : "ยืนยันปรับยอด"}
+                  </Button>
+                </div>
+              </form>
+            );
+          })()}
         </DialogContent>
       </Dialog>
     </Card>

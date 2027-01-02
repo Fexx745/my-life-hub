@@ -89,6 +89,7 @@ export interface MockSubscription {
   categoryId: string | null;
   isActive: boolean;
   lastNotifiedMonth: string | null;
+  lastPaidMonth?: string | null;
 }
 
 export interface MockNote {

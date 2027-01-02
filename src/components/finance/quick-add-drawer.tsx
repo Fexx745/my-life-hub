@@ -19,8 +19,17 @@ import {
 } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { AmountCalculator } from "@/components/finance/amount-calculator";
+import { WalletAvatar } from "@/components/finance/bank-presets";
 import { CategoryIcon } from "@/components/finance/category-icon";
 import type {
   CategoryRecord,
@@ -72,15 +81,25 @@ interface QuickAddDrawerProps {
   onSaved?: () => void;
 }
 
+// Module-level stale-while-revalidate cache so opening the drawer never flickers
+let cachedCategories: CategoryRecord[] = [];
+let cachedWallets: WalletWithBalance[] = [];
+
 export function QuickAddDrawer({
   open,
   onOpenChange,
   editingTransaction,
   onSaved,
 }: QuickAddDrawerProps) {
-  const [categories, setCategories] = React.useState<CategoryRecord[]>([]);
-  const [wallets, setWallets] = React.useState<WalletWithBalance[]>([]);
-  const [loadingMeta, setLoadingMeta] = React.useState(false);
+  const [categories, setCategories] = React.useState<CategoryRecord[]>(
+    () => cachedCategories
+  );
+  const [wallets, setWallets] = React.useState<WalletWithBalance[]>(
+    () => cachedWallets
+  );
+  const [loadingMeta, setLoadingMeta] = React.useState(
+    () => cachedCategories.length === 0
+  );
   const [showCalculator, setShowCalculator] = React.useState(false);
 
   const form = useForm<QuickAddFormValues>({
@@ -179,14 +198,15 @@ export function QuickAddDrawer({
     editingTransaction,
   ]);
 
+  // Preload meta once on mount & silently refresh in background when opened (no flicker)
   React.useEffect(() => {
-    if (!open) {
-      setShowCalculator(false);
-      return;
-    }
     let active = true;
-    setLoadingMeta(true);
-    fetch("/api/finance/meta")
+    const isInitialEmpty = cachedCategories.length === 0;
+    if (open && isInitialEmpty) {
+      setLoadingMeta(true);
+    }
+
+    fetch("/api/finance/meta", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then(
         (
@@ -196,16 +216,21 @@ export function QuickAddDrawer({
           } | null
         ) => {
           if (!active || !data) return;
+          cachedCategories = data.categories;
+          cachedWallets = data.wallets;
           setCategories(data.categories);
           setWallets(data.wallets);
 
-          if (!editingTransaction) {
+          if (open && !editingTransaction) {
             const firstExp = data.categories.find((c) => c.type === "EXPENSE");
             if (firstExp && !form.getValues("categoryId")) {
               form.setValue("categoryId", firstExp.id);
             }
             if (data.wallets[0] && !form.getValues("walletId")) {
               form.setValue("walletId", data.wallets[0].id);
+            }
+            if (data.wallets[1] && !form.getValues("toWalletId")) {
+              form.setValue("toWalletId", data.wallets[1].id);
             }
           }
         }
@@ -219,6 +244,7 @@ export function QuickAddDrawer({
     };
   }, [open, editingTransaction, form]);
 
+  // Reset form ONLY when drawer opens or editingTransaction changes (never on background meta refresh)
   React.useEffect(() => {
     if (!open) {
       setShowCalculator(false);
@@ -238,15 +264,16 @@ export function QuickAddDrawer({
     } else {
       form.reset({
         type: "EXPENSE",
-        categoryId: categories.find((c) => c.type === "EXPENSE")?.id ?? "",
-        walletId: wallets[0]?.id ?? "",
-        toWalletId: wallets[1]?.id ?? "",
+        categoryId:
+          cachedCategories.find((c) => c.type === "EXPENSE")?.id ?? "",
+        walletId: cachedWallets[0]?.id ?? "",
+        toWalletId: cachedWallets[1]?.id ?? "",
         amount: "",
         transactionDate: getTodayBangkokDateInput(),
         note: "",
       });
     }
-  }, [open, editingTransaction, categories, wallets, form]);
+  }, [open, editingTransaction, form]);
 
   const filteredCategories = React.useMemo(() => {
     if (selectedType === "TRANSFER") return categories;
@@ -390,9 +417,11 @@ export function QuickAddDrawer({
             {selectedType !== "TRANSFER" && (
             <div className="space-y-1.5">
               <Label>หมวดหมู่</Label>
-              {loadingMeta ? (
-                <div className="text-xs text-muted-foreground py-2">
-                  กำลังโหลดหมวดหมู่...
+              {loadingMeta && categories.length === 0 ? (
+                <div className="grid grid-cols-3 gap-2">
+                  {Array.from({ length: 6 }).map((_, i) => (
+                    <Skeleton key={i} className="h-[68px] w-full rounded-lg" />
+                  ))}
                 </div>
               ) : (
                 <div className="grid grid-cols-3 gap-2">
@@ -484,19 +513,55 @@ export function QuickAddDrawer({
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <Label htmlFor="qa-wallet">จากบัญชี (ต้นทาง)</Label>
-                    <select
-                      id="qa-wallet"
-                      className="flex h-9 w-full rounded-lg border border-input bg-background px-2.5 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      {...form.register("walletId")}
+                    <Label>จากบัญชี (ต้นทาง)</Label>
+                    <Select
+                      value={selectedWalletId || "NONE"}
+                      onValueChange={(val) =>
+                        form.setValue(
+                          "walletId",
+                          !val || val === "NONE" ? "" : val
+                        )
+                      }
                     >
-                      <option value="">ไม่ระบุ</option>
-                      {wallets.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.name} ({formatTHB(w.currentBalance, { decimals: 0 })})
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger className="w-full h-9">
+                        <SelectValue>
+                          {sourceWallet ? (
+                            <span className="inline-flex items-center gap-1.5 truncate">
+                              <WalletAvatar
+                                name={sourceWallet.name}
+                                color={sourceWallet.color}
+                                logoUrl={sourceWallet.logoUrl}
+                                size="sm"
+                              />
+                              <span className="truncate">{sourceWallet.name}</span>
+                            </span>
+                          ) : (
+                            "ไม่ระบุ"
+                          )}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="NONE">ไม่ระบุ</SelectItem>
+                        {wallets.map((w) => (
+                          <SelectItem key={w.id} value={w.id}>
+                            <span className="inline-flex items-center gap-2 py-0.5 min-w-0">
+                              <WalletAvatar
+                                name={w.name}
+                                color={w.color}
+                                logoUrl={w.logoUrl}
+                                size="sm"
+                              />
+                              <span className="flex flex-col leading-tight min-w-0">
+                                <span className="truncate">{w.name}</span>
+                                <span className="text-[11px] text-muted-foreground tabular-nums">
+                                  {formatTHB(w.currentBalance, { decimals: 0 })}
+                                </span>
+                              </span>
+                            </span>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                     {sourceWallet && (
                       <div className="flex items-center justify-between text-[11px] text-muted-foreground px-0.5">
                         <span>
@@ -524,19 +589,55 @@ export function QuickAddDrawer({
                     )}
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="qa-to-wallet">ไปยังบัญชี (ปลายทาง)</Label>
-                    <select
-                      id="qa-to-wallet"
-                      className="flex h-9 w-full rounded-lg border border-input bg-background px-2.5 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      {...form.register("toWalletId")}
+                    <Label>ไปยังบัญชี (ปลายทาง)</Label>
+                    <Select
+                      value={selectedToWalletId || "NONE"}
+                      onValueChange={(val) =>
+                        form.setValue(
+                          "toWalletId",
+                          !val || val === "NONE" ? "" : val
+                        )
+                      }
                     >
-                      <option value="">ไม่ระบุ</option>
-                      {wallets.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.name} ({formatTHB(w.currentBalance, { decimals: 0 })})
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger className="w-full h-9">
+                        <SelectValue>
+                          {destWallet ? (
+                            <span className="inline-flex items-center gap-1.5 truncate">
+                              <WalletAvatar
+                                name={destWallet.name}
+                                color={destWallet.color}
+                                logoUrl={destWallet.logoUrl}
+                                size="sm"
+                              />
+                              <span className="truncate">{destWallet.name}</span>
+                            </span>
+                          ) : (
+                            "ไม่ระบุ"
+                          )}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="NONE">ไม่ระบุ</SelectItem>
+                        {wallets.map((w) => (
+                          <SelectItem key={w.id} value={w.id}>
+                            <span className="inline-flex items-center gap-2 py-0.5 min-w-0">
+                              <WalletAvatar
+                                name={w.name}
+                                color={w.color}
+                                logoUrl={w.logoUrl}
+                                size="sm"
+                              />
+                              <span className="flex flex-col leading-tight min-w-0">
+                                <span className="truncate">{w.name}</span>
+                                <span className="text-[11px] text-muted-foreground tabular-nums">
+                                  {formatTHB(w.currentBalance, { decimals: 0 })}
+                                </span>
+                              </span>
+                            </span>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                     {destWallet && (
                       <div className="text-[11px] text-muted-foreground px-0.5">
                         คงเหลือ{" "}
@@ -592,19 +693,55 @@ export function QuickAddDrawer({
             ) : (
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="qa-wallet">บัญชี / กระเป๋าเงิน</Label>
-                  <select
-                    id="qa-wallet"
-                    className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    {...form.register("walletId")}
+                  <Label>บัญชี / กระเป๋าเงิน</Label>
+                  <Select
+                    value={selectedWalletId || "NONE"}
+                    onValueChange={(val) =>
+                      form.setValue(
+                        "walletId",
+                        !val || val === "NONE" ? "" : val
+                      )
+                    }
                   >
-                    <option value="">ไม่ระบุ</option>
-                    {wallets.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name} ({formatTHB(w.currentBalance, { decimals: 0 })})
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="w-full h-9">
+                      <SelectValue>
+                        {sourceWallet ? (
+                          <span className="inline-flex items-center gap-1.5 truncate">
+                            <WalletAvatar
+                              name={sourceWallet.name}
+                              color={sourceWallet.color}
+                              logoUrl={sourceWallet.logoUrl}
+                              size="sm"
+                            />
+                            <span className="truncate">{sourceWallet.name}</span>
+                          </span>
+                        ) : (
+                          "ไม่ระบุ"
+                        )}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="NONE">ไม่ระบุ</SelectItem>
+                      {wallets.map((w) => (
+                        <SelectItem key={w.id} value={w.id}>
+                          <span className="inline-flex items-center gap-2 py-0.5 min-w-0">
+                            <WalletAvatar
+                              name={w.name}
+                              color={w.color}
+                              logoUrl={w.logoUrl}
+                              size="sm"
+                            />
+                            <span className="flex flex-col leading-tight min-w-0">
+                              <span className="truncate">{w.name}</span>
+                              <span className="text-[11px] text-muted-foreground tabular-nums">
+                                {formatTHB(w.currentBalance, { decimals: 0 })}
+                              </span>
+                            </span>
+                          </span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="qa-date">วันที่</Label>

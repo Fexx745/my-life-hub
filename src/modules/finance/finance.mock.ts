@@ -320,7 +320,8 @@ export class MockFinanceRepository implements FinanceRepository {
     const store = getMockStore();
     return store.subscriptions
       .filter((s) => s.userId === userId)
-      .sort((a, b) => a.dueDay - b.dueDay);
+      .sort((a, b) => a.dueDay - b.dueDay)
+      .map((s) => ({ ...s, lastPaidMonth: s.lastPaidMonth ?? null }));
   }
 
   async createSubscription(
@@ -337,6 +338,7 @@ export class MockFinanceRepository implements FinanceRepository {
       categoryId: input.categoryId ?? null,
       isActive: true,
       lastNotifiedMonth: null,
+      lastPaidMonth: null,
     };
     store.subscriptions.push(sub);
     return sub;
@@ -362,7 +364,10 @@ export class MockFinanceRepository implements FinanceRepository {
     if (input.lastNotifiedMonth !== undefined) {
       sub.lastNotifiedMonth = input.lastNotifiedMonth;
     }
-    return sub;
+    if (input.lastPaidMonth !== undefined) {
+      sub.lastPaidMonth = input.lastPaidMonth;
+    }
+    return { ...sub, lastPaidMonth: sub.lastPaidMonth ?? null };
   }
 
   async deleteSubscription(userId: string, id: string): Promise<boolean> {

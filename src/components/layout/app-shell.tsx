@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { APP_VERSION_LABEL } from "@/lib/app-version";
 import { useSession } from "@/components/providers/session-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -181,6 +182,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <LogOut className="size-4" />
               </Button>
             </div>
+          </div>
+
+          <div className="px-2 pt-1 text-[11px] text-muted-foreground/70 tabular-nums">
+            My Life Hub • {APP_VERSION_LABEL}
           </div>
         </div>
       </aside>

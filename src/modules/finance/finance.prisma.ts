@@ -392,6 +392,7 @@ export class PrismaFinanceRepository implements FinanceRepository {
       categoryId: s.categoryId ?? null,
       isActive: s.isActive,
       lastNotifiedMonth: s.lastNotifiedMonth ?? null,
+      lastPaidMonth: s.lastPaidMonth ?? null,
     }));
   }
 
@@ -418,6 +419,7 @@ export class PrismaFinanceRepository implements FinanceRepository {
       categoryId: s.categoryId ?? null,
       isActive: s.isActive,
       lastNotifiedMonth: s.lastNotifiedMonth ?? null,
+      lastPaidMonth: s.lastPaidMonth ?? null,
     };
   }
 
@@ -440,6 +442,9 @@ export class PrismaFinanceRepository implements FinanceRepository {
         ...(input.lastNotifiedMonth !== undefined
           ? { lastNotifiedMonth: input.lastNotifiedMonth }
           : {}),
+        ...(input.lastPaidMonth !== undefined
+          ? { lastPaidMonth: input.lastPaidMonth }
+          : {}),
       },
     });
     return {
@@ -451,6 +456,7 @@ export class PrismaFinanceRepository implements FinanceRepository {
       categoryId: s.categoryId ?? null,
       isActive: s.isActive,
       lastNotifiedMonth: s.lastNotifiedMonth ?? null,
+      lastPaidMonth: s.lastPaidMonth ?? null,
     };
   }
 

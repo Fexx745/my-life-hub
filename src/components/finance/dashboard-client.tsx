@@ -99,6 +99,53 @@ export function DashboardClient() {
   >(null);
   const [selectedDate, setSelectedDate] = React.useState<string | null>(null);
   const [deductSavings, setDeductSavings] = React.useState(true);
+  const [deductUnpaidSubs, setDeductUnpaidSubs] = React.useState(true);
+
+  React.useEffect(() => {
+    try {
+      const savedDeductSavings = window.localStorage.getItem(
+        "mlh_dash_deduct_savings"
+      );
+      if (savedDeductSavings !== null) {
+        setDeductSavings(savedDeductSavings === "true");
+      }
+      const savedDeductSubs = window.localStorage.getItem(
+        "mlh_dash_deduct_unpaid_subs"
+      );
+      if (savedDeductSubs !== null) {
+        setDeductUnpaidSubs(savedDeductSubs === "true");
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  function toggleDeductSavings() {
+    setDeductSavings((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("mlh_dash_deduct_savings", String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }
+
+  function toggleDeductUnpaidSubs() {
+    setDeductUnpaidSubs((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(
+          "mlh_dash_deduct_unpaid_subs",
+          String(next)
+        );
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }
 
   // Budget dialog state
   const [budgetDialogOpen, setBudgetDialogOpen] = React.useState(false);
@@ -206,6 +253,50 @@ export function DashboardClient() {
         ?.name ?? null
     );
   }, [selectedCategoryId, summary]);
+
+  const budgetView = React.useMemo(() => {
+    if (!summary) return null;
+    const insight = summary.dailyBudgetInsight;
+    const hasSavings = Number(insight.monthSaved) > 0;
+    const hasUnpaidSubs = Number(insight.unpaidSubscriptionsTotal) > 0;
+
+    const netDec = toDecimal(summary.netBalance);
+    const appliedSavings =
+      hasSavings && deductSavings
+        ? toDecimal(insight.monthSaved)
+        : new Decimal(0);
+    const appliedUnpaidSubs =
+      hasUnpaidSubs && deductUnpaidSubs
+        ? toDecimal(insight.unpaidSubscriptionsTotal)
+        : new Decimal(0);
+
+    const activeBalanceDec = netDec
+      .minus(appliedSavings)
+      .minus(appliedUnpaidSubs);
+    const todaySpentDec = toDecimal(insight.todaySpent);
+    const numerator =
+      insight.cycleStatus === "current"
+        ? activeBalanceDec.plus(todaySpentDec)
+        : activeBalanceDec;
+
+    const activeTodayBudgetDec =
+      insight.remainingDays > 0 && numerator.greaterThan(0)
+        ? numerator.div(insight.remainingDays)
+        : new Decimal(0);
+    const activeTodayRemainingDec = activeTodayBudgetDec.minus(todaySpentDec);
+
+    return {
+      insight,
+      hasSavings,
+      hasUnpaidSubs,
+      activeBalanceStr: toMoneyString(activeBalanceDec),
+      activeTodayBudgetStr: toMoneyString(activeTodayBudgetDec),
+      activeTodayRemainingStr: toMoneyString(activeTodayRemainingDec),
+      dailyLimitNum: Number(toMoneyString(activeTodayBudgetDec)),
+      isOverToday: activeTodayRemainingDec.lessThan(0),
+      isDeficit: activeBalanceDec.lessThanOrEqualTo(0),
+    };
+  }, [summary, deductSavings, deductUnpaidSubs]);
 
   const selectedDayDetails = React.useMemo(() => {
     if (!selectedDate || !summary) return null;
@@ -390,26 +481,34 @@ export function DashboardClient() {
           </div>
 
           {/* Daily Remaining Allowance Card */}
-          {(() => {
-            const insight = summary.dailyBudgetInsight;
-            const hasSavings = Number(insight.monthSaved) > 0;
-            const useAfterSavings = hasSavings && deductSavings;
-            const activeBalance = useAfterSavings
-              ? insight.availableAfterSavings
-              : summary.netBalance;
-            const activeTodayBudget = useAfterSavings
-              ? insight.todayBudgetAfterSavings
-              : insight.todayBudget;
-            const activeTodayRemaining = useAfterSavings
-              ? insight.todayRemainingAfterSavings
-              : insight.todayRemaining;
-            const isOverToday = Number(activeTodayRemaining) < 0;
-            const isDeficit = Number(activeBalance) <= 0;
+          {budgetView && (() => {
+            const {
+              insight,
+              hasSavings,
+              hasUnpaidSubs,
+              activeBalanceStr,
+              activeTodayBudgetStr,
+              activeTodayRemainingStr,
+              isOverToday,
+              isDeficit,
+            } = budgetView;
+
+            const deductionParts: string[] = [];
+            if (hasSavings && deductSavings) {
+              deductionParts.push(
+                `หักเงินเก็บ ${formatTHB(insight.monthSaved, { decimals: 0 })}`
+              );
+            }
+            if (hasUnpaidSubs && deductUnpaidSubs) {
+              deductionParts.push(
+                `กันค่ารายเดือนค้างจ่าย ${formatTHB(insight.unpaidSubscriptionsTotal, { decimals: 0 })} (${insight.unpaidSubscriptionsCount} รายการ)`
+              );
+            }
 
             return (
               <Card className="border-primary/25 bg-primary/[0.03]">
                 <CardContent className="p-4 sm:p-5 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <CalendarClock className="size-4 text-primary" />
@@ -431,39 +530,67 @@ export function DashboardClient() {
                           </strong>
                         </p>
                       ) : (
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-xs text-muted-foreground leading-relaxed">
                           จากยอดคงเหลือ{" "}
                           <strong className="text-foreground">
-                            {formatTHB(activeBalance)}
+                            {formatTHB(activeBalanceStr)}
                           </strong>
-                          {useAfterSavings && (
-                            <span>
-                              {" "}
-                              (หักเงินเก็บ{" "}
-                              {formatTHB(insight.monthSaved, { decimals: 0 })}{" "}
-                              แล้ว)
-                            </span>
+                          {deductionParts.length > 0 && (
+                            <span> ({deductionParts.join(" + ")} แล้ว)</span>
                           )}
                           {" • "}
                           เฉลี่ยที่ผ่านมา{" "}
                           <strong className="text-foreground">
                             {formatTHB(insight.actualDailySpend)}/วัน
                           </strong>
+                          {hasUnpaidSubs && (
+                            <>
+                              {" • "}
+                              <a
+                                href="/subscriptions"
+                                className="text-primary hover:underline font-medium"
+                              >
+                                ปิดยอดค่ารายเดือน →
+                              </a>
+                            </>
+                          )}
                         </p>
                       )}
                     </div>
 
-                    {hasSavings && insight.cycleStatus !== "past" && (
-                      <button
-                        type="button"
-                        onClick={() => setDeductSavings((prev) => !prev)}
-                        className="text-xs text-primary hover:underline self-start sm:self-auto"
-                      >
-                        {deductSavings
-                          ? "ดูแบบยังไม่หักเงินเก็บ"
-                          : "หักเงินเก็บเดือนนี้ออกก่อน"}
-                      </button>
-                    )}
+                    {(hasSavings || hasUnpaidSubs) &&
+                      insight.cycleStatus !== "past" && (
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          {hasSavings && (
+                            <button
+                              type="button"
+                              onClick={toggleDeductSavings}
+                              className={cn(
+                                "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                                deductSavings
+                                  ? "border-primary/50 bg-primary/15 text-primary"
+                                  : "border-border bg-background/60 text-muted-foreground hover:text-foreground"
+                              )}
+                            >
+                              {deductSavings ? "✓ " : ""}หักเงินเก็บ
+                            </button>
+                          )}
+                          {hasUnpaidSubs && (
+                            <button
+                              type="button"
+                              onClick={toggleDeductUnpaidSubs}
+                              className={cn(
+                                "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                                deductUnpaidSubs
+                                  ? "border-primary/50 bg-primary/15 text-primary"
+                                  : "border-border bg-background/60 text-muted-foreground hover:text-foreground"
+                              )}
+                            >
+                              {deductUnpaidSubs ? "✓ " : ""}กันค่ารายเดือน
+                            </button>
+                          )}
+                        </div>
+                      )}
                   </div>
 
                   {insight.cycleStatus !== "past" && (
@@ -480,7 +607,7 @@ export function DashboardClient() {
                               : "text-foreground"
                           )}
                         >
-                          {formatTHB(activeTodayBudget)}
+                          {formatTHB(activeTodayBudgetStr)}
                           <span className="text-xs font-normal text-muted-foreground ml-1">
                             / วัน
                           </span>
@@ -515,7 +642,7 @@ export function DashboardClient() {
                               : "text-emerald-600 dark:text-emerald-400"
                           )}
                         >
-                          {formatTHB(activeTodayRemaining)}
+                          {formatTHB(activeTodayRemainingStr)}
                         </div>
                       </div>
                     </div>
@@ -802,13 +929,7 @@ export function DashboardClient() {
           {/* Daily Expense + 6-Month Comparison */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {(() => {
-              const insight = summary.dailyBudgetInsight;
-              const hasSavings = Number(insight.monthSaved) > 0;
-              const dailyLimit = Number(
-                hasSavings && deductSavings
-                  ? insight.todayBudgetAfterSavings
-                  : insight.todayBudget
-              );
+              const dailyLimit = budgetView?.dailyLimitNum ?? 0;
 
               return (
             <Card>

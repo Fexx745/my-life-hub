@@ -129,6 +129,7 @@ export interface SubscriptionRecord {
   categoryId: string | null;
   isActive: boolean;
   lastNotifiedMonth: string | null;
+  lastPaidMonth: string | null;
 }
 
 export interface CreateSubscriptionInput {
@@ -145,6 +146,7 @@ export interface UpdateSubscriptionInput {
   categoryId?: string | null;
   isActive?: boolean;
   lastNotifiedMonth?: string | null;
+  lastPaidMonth?: string | null;
 }
 
 export interface CategoryExpenseSlice {
@@ -189,6 +191,8 @@ export interface DailyBudgetInsight {
   remainingDays: number;
   cycleStatus: "past" | "current" | "future";
   monthSaved: string;
+  unpaidSubscriptionsTotal: string;
+  unpaidSubscriptionsCount: number;
   availableAfterSavings: string;
   dailyAllowance: string;
   dailyAllowanceAfterSavings: string;
