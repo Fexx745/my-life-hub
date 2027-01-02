@@ -33,6 +33,7 @@ const createWalletSchema = z.object({
       message: "ยอดตั้งต้นไม่ถูกต้อง",
     })
     .optional(),
+  isSavings: z.boolean().optional(),
 });
 
 export async function GET() {

@@ -53,6 +53,7 @@ export interface MockWallet {
   color?: string | null;
   logoUrl?: string | null;
   initialBalance: string;
+  isSavings?: boolean;
   isActive: boolean;
 }
 
@@ -126,6 +127,7 @@ export interface MockLineMessage {
 export interface MockSavingEntry {
   id: string;
   userId: string;
+  transactionId?: string | null;
   monthYear: string;
   title: string;
   amount: string;

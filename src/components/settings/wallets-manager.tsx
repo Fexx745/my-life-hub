@@ -1,11 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { Plus, Pencil, Trash2, Landmark, Upload, X, Scale } from "lucide-react";
+import { Plus, Pencil, Trash2, Landmark, Upload, X, Scale, PiggyBank } from "lucide-react";
 import { toast } from "sonner";
 import { formatTHB } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/components/providers/session-provider";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -30,6 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import {
   BANK_PRESETS,
   WalletAvatar,
@@ -69,6 +71,7 @@ export function WalletsManager() {
   const [color, setColor] = React.useState("#138f2d");
   const [logoUrl, setLogoUrl] = React.useState<string | null>(null);
   const [initialBalance, setInitialBalance] = React.useState("0");
+  const [isSavings, setIsSavings] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
@@ -118,6 +121,7 @@ export function WalletsManager() {
     setColor("#138f2d");
     setLogoUrl(null);
     setInitialBalance("0");
+    setIsSavings(false);
     setDialogOpen(true);
   }
 
@@ -127,6 +131,7 @@ export function WalletsManager() {
     setColor(w.color ?? "#138f2d");
     setLogoUrl(w.logoUrl ?? null);
     setInitialBalance(String(Number(w.initialBalance)));
+    setIsSavings(Boolean(w.isSavings));
     setDialogOpen(true);
   }
 
@@ -245,6 +250,7 @@ export function WalletsManager() {
           color,
           logoUrl,
           initialBalance: initialBalance || "0",
+          isSavings,
         }),
       });
 
@@ -325,8 +331,19 @@ export function WalletsManager() {
                         size="md"
                       />
                       <div className="min-w-0">
-                        <div className="text-sm font-medium truncate">
-                          {w.name}
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-sm font-medium truncate">
+                            {w.name}
+                          </span>
+                          {w.isSavings && (
+                            <Badge
+                              variant="secondary"
+                              className="text-[10px] gap-0.5 px-1.5 py-0 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            >
+                              <PiggyBank className="size-2.5" />
+                              เงินเก็บ
+                            </Badge>
+                          )}
                         </div>
                         <div className="text-[11px] text-muted-foreground">
                           ยอดตั้งต้น {formatTHB(w.initialBalance, { decimals: 0 })}
@@ -493,6 +510,26 @@ export function WalletsManager() {
                 placeholder="0"
                 value={initialBalance}
                 onChange={(e) => setInitialBalance(e.target.value)}
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2.5">
+              <div className="space-y-0.5">
+                <Label
+                  htmlFor="wallet-is-savings"
+                  className="text-xs font-medium cursor-pointer flex items-center gap-1.5"
+                >
+                  <PiggyBank className="size-3.5 text-emerald-500" />
+                  ตั้งเป็นบัญชีเงินเก็บ (Savings)
+                </Label>
+                <p className="text-[11px] text-muted-foreground">
+                  เมื่อโอนเงินเข้า/ออกจากบัญชีนี้ ระบบจะบันทึกฝาก/ถอนเข้าหน้าเงินเก็บให้อัตโนมัติ
+                </p>
+              </div>
+              <Switch
+                id="wallet-is-savings"
+                checked={isSavings}
+                onCheckedChange={setIsSavings}
               />
             </div>
 

@@ -46,18 +46,25 @@ export function toBangkok(input: string | Date | Dayjs): Dayjs {
 }
 
 /**
+ * คำนวณ monthYear (YYYY-MM) ของวันที่ระบุตาม billingCycleDay (1–28)
+ */
+export function getMonthYearForDate(
+  input: string | Date | Dayjs,
+  billingCycleDay = 1
+): string {
+  const dt = toBangkok(input);
+  const safeDay = Math.min(Math.max(1, billingCycleDay), 28);
+  if (safeDay === 1 || dt.date() >= safeDay) {
+    return dt.format("YYYY-MM");
+  }
+  return dt.subtract(1, "month").format("YYYY-MM");
+}
+
+/**
  * คำนวณ monthYear (YYYY-MM) ของรอบบิลปัจจุบันตาม billingCycleDay (1–28)
  */
 export function getCurrentMonthYear(billingCycleDay = 1): string {
-  const now = nowBangkok();
-  const safeDay = Math.min(Math.max(1, billingCycleDay), 28);
-  if (safeDay === 1) {
-    return now.format("YYYY-MM");
-  }
-  if (now.date() >= safeDay) {
-    return now.format("YYYY-MM");
-  }
-  return now.subtract(1, "month").format("YYYY-MM");
+  return getMonthYearForDate(nowBangkok(), billingCycleDay);
 }
 
 /**

@@ -137,6 +137,7 @@ export class PrismaFinanceRepository implements FinanceRepository {
       color: w.color ?? null,
       logoUrl: w.logoUrl ?? null,
       initialBalance: toMoneyString(String(w.initialBalance)),
+      isSavings: Boolean(w.isSavings),
       isActive: w.isActive,
     }));
   }
@@ -153,6 +154,7 @@ export class PrismaFinanceRepository implements FinanceRepository {
         color: input.color ?? null,
         logoUrl: input.logoUrl ?? null,
         initialBalance: toMoneyString(input.initialBalance ?? "0"),
+        isSavings: Boolean(input.isSavings),
         isActive: true,
       },
     });
@@ -163,6 +165,7 @@ export class PrismaFinanceRepository implements FinanceRepository {
       color: w.color ?? null,
       logoUrl: w.logoUrl ?? null,
       initialBalance: toMoneyString(String(w.initialBalance)),
+      isSavings: Boolean(w.isSavings),
       isActive: w.isActive,
     };
   }
@@ -191,6 +194,9 @@ export class PrismaFinanceRepository implements FinanceRepository {
         ...(input.initialBalance !== undefined
           ? { initialBalance: toMoneyString(input.initialBalance) }
           : {}),
+        ...(input.isSavings !== undefined
+          ? { isSavings: Boolean(input.isSavings) }
+          : {}),
       },
     });
     return {
@@ -200,6 +206,7 @@ export class PrismaFinanceRepository implements FinanceRepository {
       color: w.color ?? null,
       logoUrl: w.logoUrl ?? null,
       initialBalance: toMoneyString(String(w.initialBalance)),
+      isSavings: Boolean(w.isSavings),
       isActive: w.isActive,
     };
   }

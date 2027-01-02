@@ -20,6 +20,9 @@ import {
   Sun,
   FlaskConical,
   Wallet,
+  ChevronDown,
+  Landmark,
+  Tags,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -29,6 +32,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { QuickAddDrawer } from "@/components/finance/quick-add-drawer";
 
+interface NavSubItem {
+  href: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  exact?: boolean;
+}
+
 interface NavItem {
   href: string;
   label: string;
@@ -36,6 +46,7 @@ interface NavItem {
   moduleKey?: string;
   adminOnly?: boolean;
   mockOnly?: boolean;
+  children?: NavSubItem[];
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -50,7 +61,16 @@ const NAV_ITEMS: NavItem[] = [
     moduleKey: "subscriptions",
   },
   { href: "/split", label: "หารบิล", icon: Users },
-  { href: "/settings", label: "ตั้งค่า", icon: Settings },
+  {
+    href: "/settings",
+    label: "ตั้งค่า",
+    icon: Settings,
+    children: [
+      { href: "/settings", label: "ทั่วไป", icon: Settings, exact: true },
+      { href: "/settings/wallets", label: "บัญชีธนาคาร", icon: Landmark },
+      { href: "/settings/categories", label: "หมวดหมู่", icon: Tags },
+    ],
+  },
   { href: "/admin/users", label: "จัดการผู้ใช้", icon: ShieldCheck, adminOnly: true },
   {
     href: "/dev/line-preview",
@@ -66,6 +86,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, isMockMode } = useSession();
   const { resolvedTheme, setTheme } = useTheme();
   const [quickAddOpen, setQuickAddOpen] = React.useState(false);
+  const [settingsOpen, setSettingsOpen] = React.useState(() =>
+    pathname.startsWith("/settings")
+  );
+
+  React.useEffect(() => {
+    if (pathname.startsWith("/settings")) {
+      setSettingsOpen(true);
+    }
+  }, [pathname]);
 
   const visibleNavItems = React.useMemo(() => {
     const enabled = user?.enabledModules ?? [
@@ -120,6 +149,62 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             const Icon = item.icon;
             const active =
               pathname === item.href || pathname.startsWith(`${item.href}/`);
+
+            if (item.children && item.children.length > 0) {
+              return (
+                <div key={item.href} className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen((prev) => !prev)}
+                    className={cn(
+                      "w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors",
+                      active
+                        ? "bg-sidebar-accent/70 text-sidebar-accent-foreground"
+                        : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground"
+                    )}
+                  >
+                    <span className="flex items-center gap-3">
+                      <Icon className="size-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </span>
+                    <ChevronDown
+                      className={cn(
+                        "size-4 shrink-0 transition-transform",
+                        settingsOpen && "rotate-180"
+                      )}
+                    />
+                  </button>
+
+                  {settingsOpen && (
+                    <div className="pl-4 space-y-0.5 border-l border-sidebar-border ml-5">
+                      {item.children.map((sub) => {
+                        const SubIcon = sub.icon;
+                        const subActive = sub.exact
+                          ? pathname === sub.href
+                          : pathname === sub.href ||
+                            pathname.startsWith(`${sub.href}/`);
+                        return (
+                          <Link
+                            key={sub.href}
+                            href={sub.href}
+                            className={cn(
+                              "flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors",
+                              subActive
+                                ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                                : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground"
+                            )}
+                          >
+                            <SubIcon className="size-3.5 shrink-0" />
+                            <span>{sub.label}</span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
             return (
               <Link
                 key={item.href}

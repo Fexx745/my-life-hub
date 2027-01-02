@@ -31,6 +31,7 @@ const updateWalletSchema = z.object({
     .transform((v) => String(v))
     .refine((v) => !Number.isNaN(Number(v)))
     .optional(),
+  isSavings: z.boolean().optional(),
 });
 
 export async function PATCH(

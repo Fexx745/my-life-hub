@@ -33,6 +33,7 @@ export class MockSavingsRepository implements SavingsRepository {
     const entry: SavingEntryRecord = {
       id: `sav-${randomUUID().slice(0, 8)}`,
       userId,
+      transactionId: input.transactionId ?? null,
       monthYear: input.monthYear,
       title: input.title.trim(),
       amount: toMoneyString(input.amount),

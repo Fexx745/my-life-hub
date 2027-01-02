@@ -1,15 +1,21 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getBillingCycleRange, getCurrentMonthYear } from "@/lib/date";
-import { formatTHB, toDecimal } from "@/lib/money";
+import {
+  getBillingCycleRange,
+  getCurrentMonthYear,
+  getMonthYearForDate,
+} from "@/lib/date";
+import { formatTHB, toDecimal, toMoneyString } from "@/lib/money";
 import { getSessionUser } from "@/modules/auth";
 import {
   enrichTransactions,
   getFinanceRepository,
   getWalletsWithBalances,
   type TransactionType,
+  type WalletWithBalance,
 } from "@/modules/finance";
 import { checkAndSendBudgetAlert } from "@/modules/line";
+import { getSavingsRepository } from "@/modules/savings";
 
 const createTransactionSchema = z.object({
   categoryId: z.string().min(1, "กรุณาเลือกหมวดหมู่"),
@@ -79,6 +85,8 @@ export async function POST(request: Request) {
   }
 
   const repo = await getFinanceRepository();
+  let transferSource: WalletWithBalance | undefined;
+  let transferDest: WalletWithBalance | undefined;
 
   if (parsed.data.type === "TRANSFER") {
     const { walletId, toWalletId, amount } = parsed.data;
@@ -96,9 +104,9 @@ export async function POST(request: Request) {
     }
 
     const { wallets } = await getWalletsWithBalances(user.id);
-    const source = wallets.find((w) => w.id === walletId);
-    const dest = wallets.find((w) => w.id === toWalletId);
-    if (!source || !dest) {
+    transferSource = wallets.find((w) => w.id === walletId);
+    transferDest = wallets.find((w) => w.id === toWalletId);
+    if (!transferSource || !transferDest) {
       return NextResponse.json(
         { error: "ไม่พบบัญชีต้นทางหรือปลายทางในระบบของคุณ" },
         { status: 400 }
@@ -106,11 +114,11 @@ export async function POST(request: Request) {
     }
 
     const amountDec = toDecimal(amount);
-    const sourceBalDec = toDecimal(source.currentBalance);
+    const sourceBalDec = toDecimal(transferSource.currentBalance);
     if (amountDec.greaterThan(sourceBalDec)) {
       return NextResponse.json(
         {
-          error: `ยอดเงินใน "${source.name}" ไม่เพียงพอ (คงเหลือ ${formatTHB(sourceBalDec)})`,
+          error: `ยอดเงินใน "${transferSource.name}" ไม่เพียงพอ (คงเหลือ ${formatTHB(sourceBalDec)})`,
         },
         { status: 400 }
       );
@@ -118,8 +126,43 @@ export async function POST(request: Request) {
   }
 
   const created = await repo.createTransaction(user.id, parsed.data);
+  let syncedSaving: "DEPOSIT" | "WITHDRAW" | null = null;
+
+  if (
+    created.type === "TRANSFER" &&
+    transferSource &&
+    transferDest &&
+    transferSource.isSavings !== transferDest.isSavings
+  ) {
+    const savingsRepo = await getSavingsRepository();
+    const txMonthYear = getMonthYearForDate(
+      created.transactionDate,
+      user.billingCycleDay
+    );
+    const isDeposit = !transferSource.isSavings && transferDest.isSavings;
+    syncedSaving = isDeposit ? "DEPOSIT" : "WITHDRAW";
+
+    await savingsRepo.createSaving(user.id, {
+      transactionId: created.id,
+      monthYear: txMonthYear,
+      title: isDeposit
+        ? `โอนเข้าเงินเก็บ (${transferDest.name})`
+        : `ถอนจากเงินเก็บ (${transferSource.name})`,
+      amount: isDeposit
+        ? toMoneyString(created.amount)
+        : toMoneyString(toDecimal(created.amount).neg()),
+      note:
+        created.note?.trim() ||
+        `โอนจาก ${transferSource.name} → ${transferDest.name}`,
+      savedDate: created.transactionDate,
+    });
+  }
+
   if (created.type === "EXPENSE") {
     await checkAndSendBudgetAlert(user, created.categoryId);
   }
-  return NextResponse.json({ transaction: created }, { status: 201 });
+  return NextResponse.json(
+    { transaction: created, syncedSaving },
+    { status: 201 }
+  );
 }

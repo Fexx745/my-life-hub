@@ -19,6 +19,7 @@ export interface WalletRecord {
   color: string | null;
   logoUrl: string | null;
   initialBalance: string;
+  isSavings: boolean;
   isActive: boolean;
 }
 
@@ -31,6 +32,7 @@ export interface CreateWalletInput {
   color?: string | null;
   logoUrl?: string | null;
   initialBalance?: string;
+  isSavings?: boolean;
 }
 
 export interface UpdateWalletInput {
@@ -38,6 +40,7 @@ export interface UpdateWalletInput {
   color?: string | null;
   logoUrl?: string | null;
   initialBalance?: string;
+  isSavings?: boolean;
 }
 
 export interface TransactionRecord {

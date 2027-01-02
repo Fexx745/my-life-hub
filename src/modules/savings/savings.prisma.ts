@@ -12,6 +12,7 @@ function mapSaving(s: any): SavingEntryRecord {
   return {
     id: s.id,
     userId: s.userId,
+    transactionId: s.transactionId ?? null,
     monthYear: s.monthYear,
     title: s.title,
     amount: toMoneyString(String(s.amount)),
@@ -54,6 +55,7 @@ export class PrismaSavingsRepository implements SavingsRepository {
     const row = await db.savingEntry.create({
       data: {
         userId,
+        ...(input.transactionId ? { transactionId: input.transactionId } : {}),
         monthYear: input.monthYear,
         title: input.title.trim(),
         amount: toMoneyString(input.amount),

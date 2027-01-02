@@ -29,8 +29,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { CategoriesManager } from "@/components/settings/categories-manager";
-import { WalletsManager } from "@/components/settings/wallets-manager";
+import { SettingsNav } from "@/components/settings/settings-nav";
 import type { UserRecord } from "@/modules/auth/auth.types";
 
 const MODULE_OPTIONS = [
@@ -215,13 +214,15 @@ export function SettingsClient() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-2xl">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">ตั้งค่า</h1>
         <p className="text-sm text-muted-foreground">
           จัดการโปรไฟล์ รอบบิล โมดูลที่แสดงในเมนู และการแจ้งเตือน LINE
         </p>
       </div>
+
+      <SettingsNav />
 
       <form onSubmit={handleSave} className="space-y-5">
         {/* Profile & Billing Cycle */}
@@ -382,12 +383,6 @@ export function SettingsClient() {
           บันทึกการตั้งค่า
         </Button>
       </form>
-
-      {/* Wallets / Bank Accounts Manager */}
-      <WalletsManager />
-
-      {/* Personal Categories Manager */}
-      <CategoriesManager />
 
       {/* Change Password */}
       <Card>

@@ -50,6 +50,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { WalletAvatar } from "@/components/finance/bank-presets";
+import { FINANCE_UPDATED_EVENT } from "@/components/finance/quick-add-drawer";
 import type { WalletRecord } from "@/modules/finance/finance.types";
 import type {
   SavingEntryRecord,
@@ -125,6 +127,12 @@ export function SavingsClient() {
 
   React.useEffect(() => {
     fetchSavings();
+  }, [fetchSavings]);
+
+  React.useEffect(() => {
+    const handler = () => fetchSavings();
+    window.addEventListener(FINANCE_UPDATED_EVENT, handler);
+    return () => window.removeEventListener(FINANCE_UPDATED_EVENT, handler);
   }, [fetchSavings]);
 
   function openCreate(nextKind: "DEPOSIT" | "WITHDRAW" = "DEPOSIT") {
@@ -314,11 +322,74 @@ export function SavingsClient() {
                   {formatTHB(summary.totalCumulativeSaved)}
                 </div>
                 <p className="text-xs text-muted-foreground mt-1">
-                  ยอดรวมสะสมทุกเดือน
+                  ยอดรวมสะสมจากบันทึกทุกเดือน
                 </p>
               </CardContent>
             </Card>
           </div>
+
+          {/* Dedicated Savings Wallets Card */}
+          <Card className="border-emerald-500/25 bg-emerald-500/[0.03]">
+            <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
+              <div>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <PiggyBank className="size-4 text-emerald-500" />
+                  บัญชีเงินเก็บของคุณ
+                </CardTitle>
+                <CardDescription>
+                  {summary.savingsWallets && summary.savingsWallets.length > 0 ? (
+                    <>
+                      ยอดจริงในบัญชีเงินเก็บทั้งหมด{" "}
+                      <strong className="text-emerald-600 dark:text-emerald-400">
+                        {formatTHB(summary.totalSavingsWalletBalance)}
+                      </strong>{" "}
+                      ({summary.savingsWallets.length} บัญชี)
+                    </>
+                  ) : (
+                    "ตั้งบัญชีธนาคารเป็นบัญชีเงินเก็บ เพื่อให้โอนเข้า/ออกแล้วบันทึกให้อัตโนมัติ"
+                  )}
+                </CardDescription>
+              </div>
+              <a
+                href="/settings/wallets"
+                className="text-xs text-primary hover:underline shrink-0"
+              >
+                ตั้งค่าบัญชี
+              </a>
+            </CardHeader>
+            {summary.savingsWallets && summary.savingsWallets.length > 0 && (
+              <CardContent>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {summary.savingsWallets.map((w) => (
+                    <div
+                      key={w.id}
+                      className="flex items-center justify-between gap-2.5 rounded-lg border border-emerald-500/25 bg-background/80 p-2.5"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <WalletAvatar
+                          name={w.name}
+                          color={w.color}
+                          logoUrl={w.logoUrl}
+                          size="md"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium truncate">
+                            {w.name}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">
+                            ยอดตั้งต้น {formatTHB(w.initialBalance, { decimals: 0 })}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-400 shrink-0">
+                        {formatTHB(w.currentBalance)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            )}
+          </Card>
 
           {/* 6-Month Bar Chart */}
           <Card>
@@ -384,6 +455,14 @@ export function SavingsClient() {
                           >
                             {isWithdraw ? "ถอนออก" : "ฝากเก็บ"}
                           </Badge>
+                          {entry.transactionId && (
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] text-muted-foreground"
+                            >
+                              จากการโอน
+                            </Badge>
+                          )}
                         </div>
                         <div className="text-xs text-muted-foreground">
                           {formatThaiDate(entry.savedDate)}

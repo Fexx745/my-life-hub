@@ -82,6 +82,7 @@ export class MockFinanceRepository implements FinanceRepository {
         ...w,
         color: w.color ?? null,
         logoUrl: w.logoUrl ?? null,
+        isSavings: Boolean(w.isSavings),
       }));
   }
 
@@ -97,6 +98,7 @@ export class MockFinanceRepository implements FinanceRepository {
       color: input.color ?? null,
       logoUrl: input.logoUrl ?? null,
       initialBalance: toMoneyString(input.initialBalance ?? "0"),
+      isSavings: Boolean(input.isSavings),
       isActive: true,
     };
     store.wallets.push(wallet);
@@ -123,7 +125,15 @@ export class MockFinanceRepository implements FinanceRepository {
     if (input.initialBalance !== undefined) {
       w.initialBalance = toMoneyString(input.initialBalance);
     }
-    return { ...w, color: w.color ?? null, logoUrl: w.logoUrl ?? null };
+    if (input.isSavings !== undefined) {
+      w.isSavings = Boolean(input.isSavings);
+    }
+    return {
+      ...w,
+      color: w.color ?? null,
+      logoUrl: w.logoUrl ?? null,
+      isSavings: Boolean(w.isSavings),
+    };
   }
 
   async deleteWallet(

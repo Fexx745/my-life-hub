@@ -653,61 +653,111 @@ export function DashboardClient() {
           })()}
 
           {/* Wallets Balance Strip */}
-          {summary.wallets && summary.wallets.length > 0 && (
-            <Card>
-              <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
-                <div>
-                  <CardTitle className="text-base">
-                    ยอดคงเหลือแยกตามบัญชี / กระเป๋าเงิน
-                  </CardTitle>
-                  <CardDescription>
-                    ยอดรวมทุกบัญชี{" "}
-                    <strong className="text-foreground">
-                      {formatTHB(summary.totalWalletBalance)}
-                    </strong>
-                  </CardDescription>
-                </div>
-                <a
-                  href="/settings"
-                  className="text-xs text-primary hover:underline"
-                >
-                  จัดการบัญชี
-                </a>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
-                  {summary.wallets.map((w) => (
-                    <div
-                      key={w.id}
-                      className="flex items-center gap-2.5 rounded-lg border border-border p-2.5 bg-muted/20"
-                    >
-                      <WalletAvatar
-                        name={w.name}
-                        color={w.color}
-                        logoUrl={w.logoUrl}
-                        size="md"
-                      />
-                      <div className="min-w-0">
-                        <div className="text-xs text-muted-foreground truncate">
-                          {w.name}
-                        </div>
-                        <div
-                          className={cn(
-                            "text-sm font-bold tabular-nums",
-                            Number(w.currentBalance) < 0
-                              ? "text-rose-600 dark:text-rose-400"
-                              : "text-foreground"
-                          )}
-                        >
-                          {formatTHB(w.currentBalance)}
+          {summary.wallets && summary.wallets.length > 0 && (() => {
+            const savingsWallets = summary.wallets.filter((w) => w.isSavings);
+            const spendingWallets = summary.wallets.filter((w) => !w.isSavings);
+            const hasSavingsWallets = savingsWallets.length > 0;
+            const spendingTotal = sumMoney(
+              spendingWallets.map((w) => w.currentBalance)
+            );
+            const savingsTotal = sumMoney(
+              savingsWallets.map((w) => w.currentBalance)
+            );
+
+            return (
+              <Card>
+                <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
+                  <div>
+                    <CardTitle className="text-base">
+                      ยอดคงเหลือแยกตามบัญชี / กระเป๋าเงิน
+                    </CardTitle>
+                    <CardDescription>
+                      {hasSavingsWallets ? (
+                        <>
+                          พร้อมใช้{" "}
+                          <strong className="text-foreground">
+                            {formatTHB(spendingTotal)}
+                          </strong>
+                          {" • "}
+                          เงินเก็บ{" "}
+                          <strong className="text-emerald-600 dark:text-emerald-400">
+                            {formatTHB(savingsTotal)}
+                          </strong>
+                          {" • "}
+                          รวมทั้งหมด{" "}
+                          <strong className="text-foreground">
+                            {formatTHB(summary.totalWalletBalance)}
+                          </strong>
+                        </>
+                      ) : (
+                        <>
+                          ยอดรวมทุกบัญชี{" "}
+                          <strong className="text-foreground">
+                            {formatTHB(summary.totalWalletBalance)}
+                          </strong>
+                        </>
+                      )}
+                    </CardDescription>
+                  </div>
+                  <a
+                    href="/settings/wallets"
+                    className="text-xs text-primary hover:underline"
+                  >
+                    จัดการบัญชี
+                  </a>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+                    {summary.wallets.map((w) => (
+                      <div
+                        key={w.id}
+                        className={cn(
+                          "flex items-center gap-2.5 rounded-lg border p-2.5",
+                          w.isSavings
+                            ? "border-emerald-500/30 bg-emerald-500/[0.04]"
+                            : "border-border bg-muted/20"
+                        )}
+                      >
+                        <WalletAvatar
+                          name={w.name}
+                          color={w.color}
+                          logoUrl={w.logoUrl}
+                          size="md"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1 min-w-0">
+                            <span className="text-xs text-muted-foreground truncate">
+                              {w.name}
+                            </span>
+                            {w.isSavings && (
+                              <Badge
+                                variant="secondary"
+                                className="text-[9px] px-1 py-0 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shrink-0"
+                              >
+                                เงินเก็บ
+                              </Badge>
+                            )}
+                          </div>
+                          <div
+                            className={cn(
+                              "text-sm font-bold tabular-nums",
+                              Number(w.currentBalance) < 0
+                                ? "text-rose-600 dark:text-rose-400"
+                                : w.isSavings
+                                  ? "text-emerald-600 dark:text-emerald-400"
+                                  : "text-foreground"
+                            )}
+                          >
+                            {formatTHB(w.currentBalance)}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          )}
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })()}
 
           {/* Donut Chart + Budgets */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

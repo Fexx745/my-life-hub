@@ -7,7 +7,7 @@ import {
 import { isMockMode } from "@/lib/env";
 import { calcPercent, sumMoney, toMoneyString } from "@/lib/money";
 import type { UserRecord } from "@/modules/auth/auth.types";
-import { getFinanceRepository } from "@/modules/finance";
+import { getFinanceRepository, getWalletsWithBalances } from "@/modules/finance";
 import { MockSavingsRepository } from "./savings.mock";
 import type { SavingsRepository } from "./savings.repository";
 import type { SavingsSummary } from "./savings.types";
@@ -41,14 +41,20 @@ export async function getSavingsSummary(
     getFinanceRepository(),
   ]);
 
-  const [allSavings, cycleIncomeTxs] = await Promise.all([
+  const [allSavings, cycleIncomeTxs, walletBalances] = await Promise.all([
     savingsRepo.listSavings(user.id),
     financeRepo.listTransactions(user.id, {
       startDate: start.toISOString(),
       endDate: end.toISOString(),
       type: "INCOME",
     }),
+    getWalletsWithBalances(user.id),
   ]);
+
+  const savingsWallets = walletBalances.wallets.filter((w) => w.isSavings);
+  const totalSavingsWalletBalanceDec = sumMoney(
+    savingsWallets.map((w) => w.currentBalance)
+  );
 
   const entries = allSavings.filter((s) => s.monthYear === monthYear);
   const monthSavedDec = sumMoney(entries.map((e) => e.amount));
@@ -81,6 +87,8 @@ export async function getSavingsSummary(
     savingRatePercent: calcPercent(monthSavedDec, monthIncomeDec),
     entries,
     sixMonthHistory,
+    savingsWallets,
+    totalSavingsWalletBalance: toMoneyString(totalSavingsWalletBalanceDec),
   };
 }
 

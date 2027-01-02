@@ -1,6 +1,9 @@
+import type { WalletWithBalance } from "@/modules/finance/finance.types";
+
 export interface SavingEntryRecord {
   id: string;
   userId: string;
+  transactionId?: string | null;
   monthYear: string;
   title: string;
   amount: string;
@@ -11,6 +14,7 @@ export interface SavingEntryRecord {
 }
 
 export interface CreateSavingInput {
+  transactionId?: string | null;
   monthYear: string;
   title: string;
   amount: string;
@@ -40,4 +44,6 @@ export interface SavingsSummary {
   savingRatePercent: number;
   entries: SavingEntryRecord[];
   sixMonthHistory: MonthlySavingPoint[];
+  savingsWallets: WalletWithBalance[];
+  totalSavingsWalletBalance: string;
 }

@@ -552,7 +552,14 @@ export function QuickAddDrawer({
                                 size="sm"
                               />
                               <span className="flex flex-col leading-tight min-w-0">
-                                <span className="truncate">{w.name}</span>
+                                <span className="truncate flex items-center gap-1">
+                                  {w.name}
+                                  {w.isSavings && (
+                                    <span className="text-[10px] px-1 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                                      เงินเก็บ
+                                    </span>
+                                  )}
+                                </span>
                                 <span className="text-[11px] text-muted-foreground tabular-nums">
                                   {formatTHB(w.currentBalance, { decimals: 0 })}
                                 </span>
@@ -628,7 +635,14 @@ export function QuickAddDrawer({
                                 size="sm"
                               />
                               <span className="flex flex-col leading-tight min-w-0">
-                                <span className="truncate">{w.name}</span>
+                                <span className="truncate flex items-center gap-1">
+                                  {w.name}
+                                  {w.isSavings && (
+                                    <span className="text-[10px] px-1 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                                      เงินเก็บ
+                                    </span>
+                                  )}
+                                </span>
                                 <span className="text-[11px] text-muted-foreground tabular-nums">
                                   {formatTHB(w.currentBalance, { decimals: 0 })}
                                 </span>
@@ -681,6 +695,24 @@ export function QuickAddDrawer({
                   </div>
                 )}
 
+                {sourceWallet &&
+                  destWallet &&
+                  sourceWallet.id !== destWallet.id &&
+                  sourceWallet.isSavings !== destWallet.isSavings && (
+                    <div
+                      className={cn(
+                        "rounded-lg border px-3 py-2 text-xs",
+                        destWallet.isSavings
+                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                          : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                      )}
+                    >
+                      {destWallet.isSavings
+                        ? "ระบบจะบันทึกยอดนี้เป็น \"ฝากเงินเก็บ\" ในหน้าเงินเก็บประจำเดือนให้อัตโนมัติ"
+                        : "ระบบจะบันทึกยอดนี้เป็น \"ถอนเงินเก็บ\" ในหน้าเงินเก็บประจำเดือนให้อัตโนมัติ"}
+                    </div>
+                  )}
+
                 <div className="space-y-1.5">
                   <Label htmlFor="qa-date">วันที่</Label>
                   <Input
@@ -732,7 +764,14 @@ export function QuickAddDrawer({
                               size="sm"
                             />
                             <span className="flex flex-col leading-tight min-w-0">
-                              <span className="truncate">{w.name}</span>
+                              <span className="truncate flex items-center gap-1">
+                                {w.name}
+                                {w.isSavings && (
+                                  <span className="text-[10px] px-1 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                                    เงินเก็บ
+                                  </span>
+                                )}
+                              </span>
                               <span className="text-[11px] text-muted-foreground tabular-nums">
                                 {formatTHB(w.currentBalance, { decimals: 0 })}
                               </span>
