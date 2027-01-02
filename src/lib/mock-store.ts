@@ -108,10 +108,16 @@ export interface MockSubscription {
 export interface MockNote {
   id: string;
   userId: string;
+  noteType?: "GENERAL" | "CREDENTIAL" | "REMINDER";
   title: string;
   content: string;
   tags: string[];
   color: string | null;
+  credentialHost?: string | null;
+  credentialUsername?: string | null;
+  credentialSecret?: string | null;
+  remindAt?: string | null;
+  remindedAt?: string | null;
   isPinned: boolean;
   isArchived: boolean;
   createdAt: string;

@@ -199,3 +199,63 @@ export function buildSubscriptionReminderFlex(
     },
   };
 }
+
+export function buildNoteReminderFlex(
+  title: string,
+  content: string,
+  remindAtLabel: string
+): LineOutgoingMessage {
+  const safeContent = content.trim()
+    ? content.trim().slice(0, 300)
+    : "ไม่มีรายละเอียดเพิ่มเติม";
+
+  return {
+    type: "flex",
+    altText: `เตือนความจำ: ${title}`,
+    contents: {
+      type: "bubble",
+      header: {
+        type: "box",
+        layout: "vertical",
+        backgroundColor: "#4f46e5",
+        contents: [
+          {
+            type: "text",
+            text: "เตือนความจำ (My Life Hub)",
+            color: "#ffffff",
+            weight: "bold",
+            size: "sm",
+          },
+        ],
+      },
+      body: {
+        type: "box",
+        layout: "vertical",
+        spacing: "sm",
+        contents: [
+          {
+            type: "text",
+            text: title,
+            weight: "bold",
+            size: "md",
+            wrap: true,
+          },
+          {
+            type: "text",
+            text: safeContent,
+            size: "sm",
+            color: "#333333",
+            wrap: true,
+          },
+          {
+            type: "text",
+            text: `กำหนดเตือน: ${remindAtLabel}`,
+            size: "xs",
+            color: "#666666",
+            margin: "md",
+          },
+        ],
+      },
+    },
+  };
+}

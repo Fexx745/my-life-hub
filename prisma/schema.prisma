@@ -174,19 +174,26 @@ model Subscription {
 }
 
 model Note {
-  id         String   @id @default(uuid()) @db.Uuid
-  userId     String   @db.Uuid
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title      String
-  content    String
-  tags       String[] @default([])
-  color      String?
-  isPinned   Boolean  @default(false)
-  isArchived Boolean  @default(false)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id                 String    @id @default(uuid()) @db.Uuid
+  userId             String    @db.Uuid
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  noteType           String    @default("GENERAL")
+  title              String
+  content            String
+  tags               String[]  @default([])
+  color              String?
+  credentialHost     String?
+  credentialUsername String?
+  credentialSecret   String?
+  remindAt           DateTime?
+  remindedAt         DateTime?
+  isPinned           Boolean   @default(false)
+  isArchived         Boolean   @default(false)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   @@index([userId, isArchived, isPinned])
+  @@index([remindAt, remindedAt])
 }
 
 model NotificationLog {
