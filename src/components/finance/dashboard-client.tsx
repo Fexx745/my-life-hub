@@ -100,6 +100,8 @@ export function DashboardClient() {
   const [selectedDate, setSelectedDate] = React.useState<string | null>(null);
   const [deductSavings, setDeductSavings] = React.useState(true);
   const [deductUnpaidSubs, setDeductUnpaidSubs] = React.useState(true);
+  const [excludeSavingsWallets, setExcludeSavingsWallets] =
+    React.useState(true);
 
   React.useEffect(() => {
     try {
@@ -115,6 +117,12 @@ export function DashboardClient() {
       if (savedDeductSubs !== null) {
         setDeductUnpaidSubs(savedDeductSubs === "true");
       }
+      const savedExcludeSavingsWallets = window.localStorage.getItem(
+        "mlh_dash_exclude_savings_wallets"
+      );
+      if (savedExcludeSavingsWallets !== null) {
+        setExcludeSavingsWallets(savedExcludeSavingsWallets === "true");
+      }
     } catch {
       // Ignore storage access errors
     }
@@ -125,6 +133,21 @@ export function DashboardClient() {
       const next = !prev;
       try {
         window.localStorage.setItem("mlh_dash_deduct_savings", String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }
+
+  function toggleExcludeSavingsWallets() {
+    setExcludeSavingsWallets((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(
+          "mlh_dash_exclude_savings_wallets",
+          String(next)
+        );
       } catch {
         // Ignore storage errors
       }
@@ -260,9 +283,27 @@ export function DashboardClient() {
     const hasSavings = Number(insight.monthSaved) > 0;
     const hasUnpaidSubs = Number(insight.unpaidSubscriptionsTotal) > 0;
 
-    const netDec = toDecimal(summary.netBalance);
+    const savingsWallets = (summary.wallets ?? []).filter((w) => w.isSavings);
+    const spendingWallets = (summary.wallets ?? []).filter((w) => !w.isSavings);
+    const hasSavingsWallets = savingsWallets.length > 0;
+    const spendingWalletsTotalDec = sumMoney(
+      spendingWallets.map((w) => w.currentBalance)
+    );
+    const savingsWalletsTotalDec = sumMoney(
+      savingsWallets.map((w) => w.currentBalance)
+    );
+
+    const useSpendingWalletsBase =
+      hasSavingsWallets &&
+      excludeSavingsWallets &&
+      insight.cycleStatus === "current";
+
+    const baseBalanceDec = useSpendingWalletsBase
+      ? spendingWalletsTotalDec
+      : toDecimal(summary.netBalance);
+
     const appliedSavings =
-      hasSavings && deductSavings
+      !useSpendingWalletsBase && hasSavings && deductSavings
         ? toDecimal(insight.monthSaved)
         : new Decimal(0);
     const appliedUnpaidSubs =
@@ -270,7 +311,7 @@ export function DashboardClient() {
         ? toDecimal(insight.unpaidSubscriptionsTotal)
         : new Decimal(0);
 
-    const activeBalanceDec = netDec
+    const activeBalanceDec = baseBalanceDec
       .minus(appliedSavings)
       .minus(appliedUnpaidSubs);
     const todaySpentDec = toDecimal(insight.todaySpent);
@@ -289,6 +330,9 @@ export function DashboardClient() {
       insight,
       hasSavings,
       hasUnpaidSubs,
+      hasSavingsWallets,
+      useSpendingWalletsBase,
+      savingsWalletsTotalStr: toMoneyString(savingsWalletsTotalDec),
       activeBalanceStr: toMoneyString(activeBalanceDec),
       activeTodayBudgetStr: toMoneyString(activeTodayBudgetDec),
       activeTodayRemainingStr: toMoneyString(activeTodayRemainingDec),
@@ -296,7 +340,7 @@ export function DashboardClient() {
       isOverToday: activeTodayRemainingDec.lessThan(0),
       isDeficit: activeBalanceDec.lessThanOrEqualTo(0),
     };
-  }, [summary, deductSavings, deductUnpaidSubs]);
+  }, [summary, deductSavings, deductUnpaidSubs, excludeSavingsWallets]);
 
   const selectedDayDetails = React.useMemo(() => {
     if (!selectedDate || !summary) return null;
@@ -486,6 +530,9 @@ export function DashboardClient() {
               insight,
               hasSavings,
               hasUnpaidSubs,
+              hasSavingsWallets,
+              useSpendingWalletsBase,
+              savingsWalletsTotalStr,
               activeBalanceStr,
               activeTodayBudgetStr,
               activeTodayRemainingStr,
@@ -494,7 +541,11 @@ export function DashboardClient() {
             } = budgetView;
 
             const deductionParts: string[] = [];
-            if (hasSavings && deductSavings) {
+            if (useSpendingWalletsBase) {
+              deductionParts.push(
+                `ไม่รวมบัญชีเงินเก็บ ${formatTHB(savingsWalletsTotalStr, { decimals: 0 })}`
+              );
+            } else if (hasSavings && deductSavings) {
               deductionParts.push(
                 `หักเงินเก็บ ${formatTHB(insight.monthSaved, { decimals: 0 })}`
               );
@@ -531,12 +582,14 @@ export function DashboardClient() {
                         </p>
                       ) : (
                         <p className="text-xs text-muted-foreground leading-relaxed">
-                          จากยอดคงเหลือ{" "}
+                          {useSpendingWalletsBase
+                            ? "จากเงินพร้อมใช้ "
+                            : "จากยอดคงเหลือ "}
                           <strong className="text-foreground">
                             {formatTHB(activeBalanceStr)}
                           </strong>
                           {deductionParts.length > 0 && (
-                            <span> ({deductionParts.join(" + ")} แล้ว)</span>
+                            <span> ({deductionParts.join(" • ")})</span>
                           )}
                           {" • "}
                           เฉลี่ยที่ผ่านมา{" "}
@@ -558,10 +611,25 @@ export function DashboardClient() {
                       )}
                     </div>
 
-                    {(hasSavings || hasUnpaidSubs) &&
+                    {(hasSavingsWallets || hasSavings || hasUnpaidSubs) &&
                       insight.cycleStatus !== "past" && (
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                          {hasSavings && (
+                          {hasSavingsWallets &&
+                            insight.cycleStatus === "current" && (
+                              <button
+                                type="button"
+                                onClick={toggleExcludeSavingsWallets}
+                                className={cn(
+                                  "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                                  excludeSavingsWallets
+                                    ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                    : "border-border bg-background/60 text-muted-foreground hover:text-foreground"
+                                )}
+                              >
+                                {excludeSavingsWallets ? "✓ " : ""}ไม่รวมเงินเก็บ
+                              </button>
+                            )}
+                          {!useSpendingWalletsBase && hasSavings && (
                             <button
                               type="button"
                               onClick={toggleDeductSavings}

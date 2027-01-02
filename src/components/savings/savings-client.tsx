@@ -48,11 +48,22 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { WalletAvatar } from "@/components/finance/bank-presets";
-import { FINANCE_UPDATED_EVENT } from "@/components/finance/quick-add-drawer";
-import type { WalletRecord } from "@/modules/finance/finance.types";
+import {
+  FINANCE_UPDATED_EVENT,
+  dispatchFinanceUpdated,
+} from "@/components/finance/quick-add-drawer";
+import type { WalletWithBalance } from "@/modules/finance/finance.types";
 import type {
   SavingEntryRecord,
   SavingsSummary,
@@ -94,21 +105,29 @@ export function SavingsClient() {
   const [amount, setAmount] = React.useState("");
   const [savedDate, setSavedDate] = React.useState(getTodayBangkokDateInput);
   const [note, setNote] = React.useState("");
+  const [transferBetweenWallets, setTransferBetweenWallets] =
+    React.useState(false);
+  const [fromWalletId, setFromWalletId] = React.useState("");
+  const [toWalletId, setToWalletId] = React.useState("");
   const [addAsIncome, setAddAsIncome] = React.useState(false);
   const [walletId, setWalletId] = React.useState("");
-  const [wallets, setWallets] = React.useState<WalletRecord[]>([]);
+  const [wallets, setWallets] = React.useState<WalletWithBalance[]>([]);
   const [saving, setSaving] = React.useState(false);
 
-  React.useEffect(() => {
-    fetch("/api/finance/meta")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { wallets: WalletRecord[] } | null) => {
-        if (data?.wallets) {
-          setWallets(data.wallets);
-          if (data.wallets[0]) setWalletId(data.wallets[0].id);
-        }
-      });
+  const fetchMeta = React.useCallback(async () => {
+    const res = await fetch("/api/finance/meta", { cache: "no-store" });
+    if (res.ok) {
+      const data = (await res.json()) as { wallets: WalletWithBalance[] };
+      if (data?.wallets) {
+        setWallets(data.wallets);
+        if (data.wallets[0]) setWalletId(data.wallets[0].id);
+      }
+    }
   }, []);
+
+  React.useEffect(() => {
+    fetchMeta();
+  }, [fetchMeta]);
 
   const fetchSavings = React.useCallback(async () => {
     setLoading(true);
@@ -135,6 +154,24 @@ export function SavingsClient() {
     return () => window.removeEventListener(FINANCE_UPDATED_EVENT, handler);
   }, [fetchSavings]);
 
+  function applyDefaultTransferWallets(nextKind: "DEPOSIT" | "WITHDRAW") {
+    const defaultSpending =
+      wallets.find((w) => !w.isSavings && !w.name.includes("เงินสด")) ??
+      wallets.find((w) => !w.isSavings) ??
+      wallets[0];
+    const defaultSavings =
+      wallets.find((w) => w.isSavings) ??
+      wallets.find((w) => w.id !== defaultSpending?.id);
+
+    if (nextKind === "DEPOSIT") {
+      setFromWalletId(defaultSpending?.id ?? "");
+      setToWalletId(defaultSavings?.id ?? "");
+    } else {
+      setFromWalletId(defaultSavings?.id ?? "");
+      setToWalletId(defaultSpending?.id ?? "");
+    }
+  }
+
   function openCreate(nextKind: "DEPOSIT" | "WITHDRAW" = "DEPOSIT") {
     setEditing(null);
     setKind(nextKind);
@@ -142,6 +179,9 @@ export function SavingsClient() {
     setAmount("");
     setSavedDate(getTodayBangkokDateInput());
     setNote("");
+    const canTransfer = wallets.some((w) => w.isSavings) && wallets.length >= 2;
+    setTransferBetweenWallets(canTransfer);
+    applyDefaultTransferWallets(nextKind);
     setAddAsIncome(false);
     setDialogOpen(true);
   }
@@ -154,14 +194,36 @@ export function SavingsClient() {
     setAmount(String(Math.abs(num)));
     setSavedDate(entry.savedDate.slice(0, 10));
     setNote(entry.note ?? "");
+    setTransferBetweenWallets(false);
     setAddAsIncome(false);
     setDialogOpen(true);
   }
+
+  const fromWallet = wallets.find((w) => w.id === fromWalletId);
+  const toWallet = wallets.find((w) => w.id === toWalletId);
+  const transferError = React.useMemo(() => {
+    if (editing || !transferBetweenWallets) return null;
+    if (!fromWalletId || !toWalletId) {
+      return "กรุณาเลือกทั้งบัญชีต้นทางและบัญชีปลายทาง";
+    }
+    if (fromWalletId === toWalletId) {
+      return "บัญชีต้นทางและปลายทางต้องไม่ซ้ำกัน";
+    }
+    const amt = Number(amount);
+    if (fromWallet && !Number.isNaN(amt) && amt > Number(fromWallet.currentBalance)) {
+      return `ยอดเงินใน "${fromWallet.name}" ไม่เพียงพอ (คงเหลือ ${formatTHB(fromWallet.currentBalance)})`;
+    }
+    return null;
+  }, [editing, transferBetweenWallets, fromWalletId, toWalletId, amount, fromWallet]);
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim() || !amount || Number(amount) <= 0) {
       toast.error("กรุณาระบุชื่อรายการและจำนวนเงินที่มากกว่า 0");
+      return;
+    }
+    if (transferError) {
+      toast.error(transferError);
       return;
     }
 
@@ -175,9 +237,15 @@ export function SavingsClient() {
         amount,
         note: note.trim() || null,
         savedDate: new Date(isoDate).toISOString(),
-        ...(!editing && kind === "WITHDRAW"
-          ? { addAsIncome, walletId: walletId || null }
-          : {}),
+        ...(!editing && transferBetweenWallets
+          ? {
+              transferBetweenWallets: true,
+              fromWalletId,
+              toWalletId,
+            }
+          : !editing && kind === "WITHDRAW"
+            ? { addAsIncome, walletId: walletId || null }
+            : {}),
       };
 
       const url = editing ? `/api/savings/${editing.id}` : "/api/savings";
@@ -203,7 +271,8 @@ export function SavingsClient() {
             : "บันทึกเงินเก็บเรียบร้อยแล้ว"
       );
       setDialogOpen(false);
-      fetchSavings();
+      dispatchFinanceUpdated();
+      await Promise.all([fetchSavings(), fetchMeta()]);
     } finally {
       setSaving(false);
     }
@@ -554,8 +623,11 @@ export function SavingsClient() {
                 type="button"
                 onClick={() => {
                   setKind("DEPOSIT");
-                  if (!editing && title === "ถอนเงินเก็บออกมาใช้") {
-                    setTitle("ออมประจำเดือน");
+                  if (!editing) {
+                    applyDefaultTransferWallets("DEPOSIT");
+                    if (title === "ถอนเงินเก็บออกมาใช้") {
+                      setTitle("ออมประจำเดือน");
+                    }
                   }
                 }}
                 className={cn(
@@ -571,8 +643,11 @@ export function SavingsClient() {
                 type="button"
                 onClick={() => {
                   setKind("WITHDRAW");
-                  if (!editing && title === "ออมประจำเดือน") {
-                    setTitle("ถอนเงินเก็บออกมาใช้");
+                  if (!editing) {
+                    applyDefaultTransferWallets("WITHDRAW");
+                    if (title === "ออมประจำเดือน") {
+                      setTitle("ถอนเงินเก็บออกมาใช้");
+                    }
                   }
                 }}
                 className={cn(
@@ -623,7 +698,166 @@ export function SavingsClient() {
               </div>
             </div>
 
-            {!editing && kind === "WITHDRAW" && (
+            {!editing && wallets.length >= 2 && (
+              <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <Label
+                      htmlFor="sav-transfer-toggle"
+                      className="text-xs font-medium cursor-pointer"
+                    >
+                      {kind === "WITHDRAW"
+                        ? "โอนจากบัญชีเงินเก็บกลับบัญชีใช้จ่ายจริง"
+                        : "โอนจากบัญชีใช้จ่ายเข้าบัญชีเงินเก็บจริง"}
+                    </Label>
+                    <p className="text-[11px] text-muted-foreground">
+                      ตัดยอดบัญชีต้นทางและบวกบัญชีปลายทางให้อัตโนมัติ (ไม่สร้างรายการซ้ำ)
+                    </p>
+                  </div>
+                  <Switch
+                    id="sav-transfer-toggle"
+                    checked={transferBetweenWallets}
+                    onCheckedChange={setTransferBetweenWallets}
+                  />
+                </div>
+
+                {transferBetweenWallets && (
+                  <div className="space-y-2.5 pt-1">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="space-y-1">
+                        <Label className="text-xs">จากบัญชี (ต้นทาง)</Label>
+                        <Select
+                          value={fromWalletId}
+                          onValueChange={(v) => setFromWalletId(v ?? "")}
+                        >
+                          <SelectTrigger className="w-full h-9">
+                            <SelectValue>
+                              {fromWallet ? (
+                                <span className="inline-flex items-center gap-1.5 truncate">
+                                  <WalletAvatar
+                                    name={fromWallet.name}
+                                    color={fromWallet.color}
+                                    logoUrl={fromWallet.logoUrl}
+                                    size="sm"
+                                  />
+                                  <span className="truncate">{fromWallet.name}</span>
+                                </span>
+                              ) : (
+                                "เลือกบัญชีต้นทาง"
+                              )}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {wallets.map((w) => (
+                              <SelectItem key={w.id} value={w.id}>
+                                <span className="inline-flex items-center gap-2 py-0.5 min-w-0">
+                                  <WalletAvatar
+                                    name={w.name}
+                                    color={w.color}
+                                    logoUrl={w.logoUrl}
+                                    size="sm"
+                                  />
+                                  <span className="flex flex-col leading-tight min-w-0">
+                                    <span className="truncate flex items-center gap-1">
+                                      {w.name}
+                                      {w.isSavings && (
+                                        <span className="text-[10px] px-1 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                                          เงินเก็บ
+                                        </span>
+                                      )}
+                                    </span>
+                                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                                      {formatTHB(w.currentBalance, { decimals: 0 })}
+                                    </span>
+                                  </span>
+                                </span>
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        {fromWallet && (
+                          <div className="text-[11px] text-muted-foreground px-0.5">
+                            คงเหลือ{" "}
+                            <strong className="text-foreground tabular-nums">
+                              {formatTHB(fromWallet.currentBalance)}
+                            </strong>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-1">
+                        <Label className="text-xs">เข้าบัญชี (ปลายทาง)</Label>
+                        <Select
+                          value={toWalletId}
+                          onValueChange={(v) => setToWalletId(v ?? "")}
+                        >
+                          <SelectTrigger className="w-full h-9">
+                            <SelectValue>
+                              {toWallet ? (
+                                <span className="inline-flex items-center gap-1.5 truncate">
+                                  <WalletAvatar
+                                    name={toWallet.name}
+                                    color={toWallet.color}
+                                    logoUrl={toWallet.logoUrl}
+                                    size="sm"
+                                  />
+                                  <span className="truncate">{toWallet.name}</span>
+                                </span>
+                              ) : (
+                                "เลือกบัญชีปลายทาง"
+                              )}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {wallets.map((w) => (
+                              <SelectItem key={w.id} value={w.id}>
+                                <span className="inline-flex items-center gap-2 py-0.5 min-w-0">
+                                  <WalletAvatar
+                                    name={w.name}
+                                    color={w.color}
+                                    logoUrl={w.logoUrl}
+                                    size="sm"
+                                  />
+                                  <span className="flex flex-col leading-tight min-w-0">
+                                    <span className="truncate flex items-center gap-1">
+                                      {w.name}
+                                      {w.isSavings && (
+                                        <span className="text-[10px] px-1 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                                          เงินเก็บ
+                                        </span>
+                                      )}
+                                    </span>
+                                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                                      {formatTHB(w.currentBalance, { decimals: 0 })}
+                                    </span>
+                                  </span>
+                                </span>
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        {toWallet && (
+                          <div className="text-[11px] text-muted-foreground px-0.5">
+                            คงเหลือ{" "}
+                            <strong className="text-foreground tabular-nums">
+                              {formatTHB(toWallet.currentBalance)}
+                            </strong>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {transferError && (
+                      <div className="rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive">
+                        {transferError}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {!editing && !transferBetweenWallets && kind === "WITHDRAW" && (
               <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-2.5">
                 <label className="flex items-start gap-2 text-xs cursor-pointer">
                   <input

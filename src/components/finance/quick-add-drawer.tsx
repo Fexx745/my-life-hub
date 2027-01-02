@@ -486,6 +486,29 @@ export function QuickAddDrawer({
                         สลับ
                       </Button>
                     )}
+                    {wallets.some((w) => w.isSavings) &&
+                      wallets.some((w) => !w.isSavings) && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-6 px-2 text-[11px] border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10"
+                          onClick={() => {
+                            const spendW = wallets.find(
+                              (w) =>
+                                !w.isSavings && !w.name.includes("เงินสด")
+                            ) ?? wallets.find((w) => !w.isSavings);
+                            const savW = wallets.find((w) => w.isSavings);
+                            if (spendW) form.setValue("walletId", spendW.id);
+                            if (savW) form.setValue("toWalletId", savW.id);
+                            if (!form.getValues("note")) {
+                              form.setValue("note", "โอนเข้าเงินเก็บ");
+                            }
+                          }}
+                        >
+                          โอนเก็บเงิน
+                        </Button>
+                      )}
                     {wallets.some((w) => w.name.includes("เงินสด")) && (
                       <Button
                         type="button"
