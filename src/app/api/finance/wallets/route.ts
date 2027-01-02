@@ -42,8 +42,12 @@ export async function GET() {
     return NextResponse.json({ error: "ไม่ได้รับอนุญาต" }, { status: 401 });
   }
 
-  const data = await getWalletsWithBalances(user.id);
-  return NextResponse.json(data);
+  const repo = await getFinanceRepository();
+  const [data, bankCatalog] = await Promise.all([
+    getWalletsWithBalances(user.id),
+    repo.listBankCatalog(false),
+  ]);
+  return NextResponse.json({ ...data, bankCatalog });
 }
 
 export async function POST(request: Request) {

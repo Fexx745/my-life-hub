@@ -72,6 +72,7 @@ const NAV_ITEMS: NavItem[] = [
     ],
   },
   { href: "/admin/users", label: "จัดการผู้ใช้", icon: ShieldCheck, adminOnly: true },
+  { href: "/admin/banks", label: "จัดการธนาคาร", icon: Landmark, adminOnly: true },
   {
     href: "/dev/line-preview",
     label: "LINE Mock",
@@ -291,16 +292,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Badge>
           )}
           {user?.role === "ADMIN" && (
-            <Link
-              href="/admin/users"
-              aria-label="จัดการผู้ใช้"
-              className={cn(
-                "inline-flex items-center justify-center size-8 rounded-md hover:bg-accent hover:text-accent-foreground transition-colors",
-                pathname === "/admin/users" && "bg-accent text-accent-foreground"
-              )}
-            >
-              <ShieldCheck className="size-4" />
-            </Link>
+            <>
+              <Link
+                href="/admin/users"
+                aria-label="จัดการผู้ใช้"
+                className={cn(
+                  "inline-flex items-center justify-center size-8 rounded-md hover:bg-accent hover:text-accent-foreground transition-colors",
+                  pathname === "/admin/users" && "bg-accent text-accent-foreground"
+                )}
+              >
+                <ShieldCheck className="size-4" />
+              </Link>
+              <Link
+                href="/admin/banks"
+                aria-label="จัดการธนาคาร"
+                className={cn(
+                  "inline-flex items-center justify-center size-8 rounded-md hover:bg-accent hover:text-accent-foreground transition-colors",
+                  pathname === "/admin/banks" && "bg-accent text-accent-foreground"
+                )}
+              >
+                <Landmark className="size-4" />
+              </Link>
+            </>
           )}
           <Link
             href="/split"

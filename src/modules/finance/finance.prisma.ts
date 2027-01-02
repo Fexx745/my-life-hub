@@ -2,7 +2,9 @@ import { getPrismaClient } from "@/lib/prisma";
 import { toMoneyString } from "@/lib/money";
 import type { FinanceRepository } from "./finance.repository";
 import type {
+  BankCatalogRecord,
   CategoryRecord,
+  CreateBankCatalogInput,
   CreateCategoryInput,
   CreateSubscriptionInput,
   CreateTransactionInput,
@@ -11,6 +13,7 @@ import type {
   SubscriptionRecord,
   TransactionFilter,
   TransactionRecord,
+  UpdateBankCatalogInput,
   UpdateCategoryInput,
   UpdateSubscriptionInput,
   UpdateTransactionInput,
@@ -120,6 +123,151 @@ export class PrismaFinanceRepository implements FinanceRepository {
     return res.count > 0;
   }
 
+  async listBankCatalog(includeInactive = false): Promise<BankCatalogRecord[]> {
+    const db = await this.db();
+    const rows = await db.bankCatalog.findMany({
+      where: includeInactive ? {} : { isActive: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return rows.map((b: any) => ({
+      id: b.id,
+      name: b.name,
+      color: b.color ?? null,
+      logoUrl: b.logoUrl ?? null,
+      isActive: Boolean(b.isActive),
+      sortOrder: Number(b.sortOrder ?? 0),
+      createdAt:
+        b.createdAt instanceof Date ? b.createdAt.toISOString() : b.createdAt,
+      updatedAt:
+        b.updatedAt instanceof Date ? b.updatedAt.toISOString() : b.updatedAt,
+    }));
+  }
+
+  async createBankCatalog(
+    input: CreateBankCatalogInput
+  ): Promise<BankCatalogRecord> {
+    const db = await this.db();
+    const b = await db.bankCatalog.create({
+      data: {
+        name: input.name.trim(),
+        color: input.color ?? null,
+        logoUrl: input.logoUrl ?? null,
+        isActive: input.isActive ?? true,
+        sortOrder: input.sortOrder ?? 0,
+      },
+    });
+    return {
+      id: b.id,
+      name: b.name,
+      color: b.color ?? null,
+      logoUrl: b.logoUrl ?? null,
+      isActive: Boolean(b.isActive),
+      sortOrder: Number(b.sortOrder ?? 0),
+      createdAt:
+        b.createdAt instanceof Date ? b.createdAt.toISOString() : b.createdAt,
+      updatedAt:
+        b.updatedAt instanceof Date ? b.updatedAt.toISOString() : b.updatedAt,
+    };
+  }
+
+  async updateBankCatalog(
+    id: string,
+    input: UpdateBankCatalogInput
+  ): Promise<BankCatalogRecord | null> {
+    const db = await this.db();
+    const existing = await db.bankCatalog.findUnique({ where: { id } });
+    if (!existing) return null;
+    const b = await db.bankCatalog.update({
+      where: { id },
+      data: {
+        ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+        ...(input.color !== undefined ? { color: input.color } : {}),
+        ...(input.logoUrl !== undefined ? { logoUrl: input.logoUrl } : {}),
+        ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+        ...(input.sortOrder !== undefined
+          ? { sortOrder: input.sortOrder }
+          : {}),
+      },
+    });
+    return {
+      id: b.id,
+      name: b.name,
+      color: b.color ?? null,
+      logoUrl: b.logoUrl ?? null,
+      isActive: Boolean(b.isActive),
+      sortOrder: Number(b.sortOrder ?? 0),
+      createdAt:
+        b.createdAt instanceof Date ? b.createdAt.toISOString() : b.createdAt,
+      updatedAt:
+        b.updatedAt instanceof Date ? b.updatedAt.toISOString() : b.updatedAt,
+    };
+  }
+
+  async deleteBankCatalog(id: string): Promise<boolean> {
+    const db = await this.db();
+    const res = await db.bankCatalog.deleteMany({ where: { id } });
+    return res.count > 0;
+  }
+
+  async toggleUserBankWallet(
+    userId: string,
+    bankId: string,
+    active: boolean
+  ): Promise<WalletRecord | null> {
+    const db = await this.db();
+    const bank = await db.bankCatalog.findUnique({ where: { id: bankId } });
+    if (!bank) return null;
+
+    const existing = await db.wallet.findFirst({
+      where: { userId, bankId },
+    });
+
+    if (existing) {
+      const w = await db.wallet.update({
+        where: { id: existing.id },
+        data: { isActive: active },
+      });
+      return {
+        id: w.id,
+        userId: w.userId ?? null,
+        bankId: w.bankId ?? null,
+        name: w.name,
+        color: bank.color ?? w.color ?? null,
+        logoUrl: bank.logoUrl ?? w.logoUrl ?? null,
+        initialBalance: toMoneyString(String(w.initialBalance)),
+        isSavings: Boolean(w.isSavings),
+        isActive: w.isActive,
+      };
+    }
+
+    if (!active) return null;
+
+    const w = await db.wallet.create({
+      data: {
+        userId,
+        bankId: bank.id,
+        name: bank.name,
+        color: bank.color ?? null,
+        logoUrl: bank.logoUrl ?? null,
+        initialBalance: "0.00",
+        isSavings: false,
+        isActive: true,
+      },
+    });
+    return {
+      id: w.id,
+      userId: w.userId ?? null,
+      bankId: w.bankId ?? null,
+      name: w.name,
+      color: bank.color ?? w.color ?? null,
+      logoUrl: bank.logoUrl ?? w.logoUrl ?? null,
+      initialBalance: toMoneyString(String(w.initialBalance)),
+      isSavings: Boolean(w.isSavings),
+      isActive: w.isActive,
+    };
+  }
+
   async listWallets(userId: string): Promise<WalletRecord[]> {
     const db = await this.db();
     const rows = await db.wallet.findMany({
@@ -127,15 +275,17 @@ export class PrismaFinanceRepository implements FinanceRepository {
         isActive: true,
         userId,
       },
+      include: { bank: true },
       orderBy: { name: "asc" },
     });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return rows.map((w: any) => ({
       id: w.id,
       userId: w.userId ?? null,
+      bankId: w.bankId ?? null,
       name: w.name,
-      color: w.color ?? null,
-      logoUrl: w.logoUrl ?? null,
+      color: w.bank?.color ?? w.color ?? null,
+      logoUrl: w.bank?.logoUrl ?? w.logoUrl ?? null,
       initialBalance: toMoneyString(String(w.initialBalance)),
       isSavings: Boolean(w.isSavings),
       isActive: w.isActive,
@@ -150,6 +300,7 @@ export class PrismaFinanceRepository implements FinanceRepository {
     const w = await db.wallet.create({
       data: {
         userId,
+        ...(input.bankId ? { bankId: input.bankId } : {}),
         name: input.name.trim(),
         color: input.color ?? null,
         logoUrl: input.logoUrl ?? null,
@@ -161,6 +312,7 @@ export class PrismaFinanceRepository implements FinanceRepository {
     return {
       id: w.id,
       userId: w.userId ?? null,
+      bankId: w.bankId ?? null,
       name: w.name,
       color: w.color ?? null,
       logoUrl: w.logoUrl ?? null,
@@ -187,8 +339,10 @@ export class PrismaFinanceRepository implements FinanceRepository {
     if (!existing) return null;
     const w = await db.wallet.update({
       where: { id },
+      include: { bank: true },
       data: {
         ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+        ...(input.bankId !== undefined ? { bankId: input.bankId } : {}),
         ...(input.color !== undefined ? { color: input.color } : {}),
         ...(input.logoUrl !== undefined ? { logoUrl: input.logoUrl } : {}),
         ...(input.initialBalance !== undefined
@@ -202,9 +356,10 @@ export class PrismaFinanceRepository implements FinanceRepository {
     return {
       id: w.id,
       userId: w.userId ?? null,
+      bankId: w.bankId ?? null,
       name: w.name,
-      color: w.color ?? null,
-      logoUrl: w.logoUrl ?? null,
+      color: w.bank?.color ?? w.color ?? null,
+      logoUrl: w.bank?.logoUrl ?? w.logoUrl ?? null,
       initialBalance: toMoneyString(String(w.initialBalance)),
       isSavings: Boolean(w.isSavings),
       isActive: w.isActive,

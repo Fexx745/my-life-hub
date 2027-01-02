@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Plus, Pencil, Trash2, Landmark, Upload, X, Scale, PiggyBank } from "lucide-react";
+import Link from "next/link";
+import { Pencil, Trash2, Landmark, Scale, PiggyBank, Link2 } from "lucide-react";
 import { toast } from "sonner";
 import { formatTHB } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -32,48 +33,33 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import {
-  BANK_PRESETS,
-  WalletAvatar,
-  compressLogoFile,
-} from "@/components/finance/bank-presets";
+import { WalletAvatar } from "@/components/finance/bank-presets";
 import { CategoryIcon } from "@/components/finance/category-icon";
 import { dispatchFinanceUpdated } from "@/components/finance/quick-add-drawer";
 import type {
+  BankCatalogRecord,
   CategoryRecord,
   WalletWithBalance,
 } from "@/modules/finance/finance.types";
-
-const COLOR_SWATCHES = [
-  "#138f2d",
-  "#4e2a84",
-  "#1ba5e1",
-  "#1e4598",
-  "#d97706",
-  "#0056ff",
-  "#eb198d",
-  "#ff6c00",
-  "#10b981",
-  "#475569",
-];
 
 export function WalletsManager() {
   const { user } = useSession();
   const isAdmin = user?.role === "ADMIN";
   const [wallets, setWallets] = React.useState<WalletWithBalance[]>([]);
+  const [bankCatalog, setBankCatalog] = React.useState<BankCatalogRecord[]>([]);
   const [categories, setCategories] = React.useState<CategoryRecord[]>([]);
   const [totalBalance, setTotalBalance] = React.useState("0.00");
   const [loading, setLoading] = React.useState(true);
+  const [togglingBankId, setTogglingBankId] = React.useState<string | null>(
+    null
+  );
 
-  const [dialogOpen, setDialogOpen] = React.useState(false);
+  // Edit Wallet Settings Dialog (nickname, initialBalance, isSavings)
   const [editing, setEditing] = React.useState<WalletWithBalance | null>(null);
   const [name, setName] = React.useState("");
-  const [color, setColor] = React.useState("#138f2d");
-  const [logoUrl, setLogoUrl] = React.useState<string | null>(null);
   const [initialBalance, setInitialBalance] = React.useState("0");
   const [isSavings, setIsSavings] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
-  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   // Balance Reconciliation Dialog
   const [adjusting, setAdjusting] = React.useState<WalletWithBalance | null>(
@@ -87,6 +73,11 @@ export function WalletsManager() {
   const [adjustNote, setAdjustNote] = React.useState("");
   const [adjustSaving, setAdjustSaving] = React.useState(false);
 
+  // Link Legacy Wallet to BankCatalog Dialog
+  const [linking, setLinking] = React.useState<WalletWithBalance | null>(null);
+  const [linkBankId, setLinkBankId] = React.useState("");
+  const [linkingSaving, setLinkingSaving] = React.useState(false);
+
   const fetchWallets = React.useCallback(async () => {
     setLoading(true);
     try {
@@ -95,9 +86,11 @@ export function WalletsManager() {
         const data = (await res.json()) as {
           wallets: WalletWithBalance[];
           totalBalance: string;
+          bankCatalog?: BankCatalogRecord[];
         };
         setWallets(data.wallets);
         setTotalBalance(data.totalBalance);
+        setBankCatalog(data.bankCatalog ?? []);
       }
     } finally {
       setLoading(false);
@@ -115,24 +108,95 @@ export function WalletsManager() {
       });
   }, [fetchWallets]);
 
-  function openCreate() {
-    setEditing(null);
-    setName("");
-    setColor("#138f2d");
-    setLogoUrl(null);
-    setInitialBalance("0");
-    setIsSavings(false);
-    setDialogOpen(true);
+  const walletByBankId = React.useMemo(() => {
+    const map = new Map<string, WalletWithBalance>();
+    for (const w of wallets) {
+      if (w.bankId) map.set(w.bankId, w);
+    }
+    return map;
+  }, [wallets]);
+
+  const legacyWallets = React.useMemo(
+    () => wallets.filter((w) => !w.bankId),
+    [wallets]
+  );
+
+  const availableBanksToLink = React.useMemo(
+    () => bankCatalog.filter((b) => !walletByBankId.has(b.id)),
+    [bankCatalog, walletByBankId]
+  );
+
+  function openLinkDialog(w: WalletWithBalance) {
+    setLinking(w);
+    const lower = w.name.toLowerCase();
+    const matched =
+      availableBanksToLink.find((b) => {
+        const bLower = b.name.toLowerCase();
+        if (bLower === lower) return true;
+        const keywords = ["kbank", "กสิกร", "scb", "ไทยพาณิชย์", "bbl", "กรุงเทพ", "ktb", "กรุงไทย", "bay", "กรุงศรี", "ttb", "ทหารไทย", "gsb", "ออมสิน", "truemoney", "เงินสด", "cash"];
+        return keywords.some((kw) => lower.includes(kw) && bLower.includes(kw));
+      }) ?? availableBanksToLink[0];
+    setLinkBankId(matched?.id ?? "");
+  }
+
+  async function handleConfirmLink(e: React.FormEvent) {
+    e.preventDefault();
+    if (!linking || !linkBankId) {
+      toast.error("กรุณาเลือกธนาคารระบบที่ต้องการเชื่อม");
+      return;
+    }
+
+    setLinkingSaving(true);
+    try {
+      const res = await fetch(`/api/finance/wallets/${linking.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bankId: linkBankId }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        toast.error(data.error ?? "เชื่อมบัญชีไม่สำเร็จ");
+        return;
+      }
+
+      toast.success(`เชื่อม "${linking.name}" เข้ากับธนาคารระบบเรียบร้อยแล้ว`);
+      setLinking(null);
+      dispatchFinanceUpdated();
+      await fetchWallets();
+    } finally {
+      setLinkingSaving(false);
+    }
+  }
+
+  async function handleToggleBank(bank: BankCatalogRecord, nextActive: boolean) {
+    setTogglingBankId(bank.id);
+    try {
+      const res = await fetch("/api/finance/wallets/toggle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bankId: bank.id, active: nextActive }),
+      });
+      if (!res.ok) {
+        toast.error("อัปเดตสถานะบัญชีไม่สำเร็จ");
+        return;
+      }
+      toast.success(
+        nextActive
+          ? `เปิดใช้งาน "${bank.name}" เรียบร้อยแล้ว`
+          : `ปิดการใช้งาน "${bank.name}" แล้ว (ข้อมูลย้อนหลังยังคงอยู่)`
+      );
+      dispatchFinanceUpdated();
+      await fetchWallets();
+    } finally {
+      setTogglingBankId(null);
+    }
   }
 
   function openEdit(w: WalletWithBalance) {
     setEditing(w);
     setName(w.name);
-    setColor(w.color ?? "#138f2d");
-    setLogoUrl(w.logoUrl ?? null);
     setInitialBalance(String(Number(w.initialBalance)));
     setIsSavings(Boolean(w.isSavings));
-    setDialogOpen(true);
   }
 
   function openAdjust(w: WalletWithBalance) {
@@ -214,66 +278,46 @@ export function WalletsManager() {
     }
   }
 
-  async function handleLogoFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const compressed = await compressLogoFile(file);
-      setLogoUrl(compressed);
-      toast.success("อัปโหลดรูปโลโก้แล้ว");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "อัปโหลดรูปไม่สำเร็จ");
-    } finally {
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  }
-
-  async function handleSave(e: React.FormEvent) {
+  async function handleSaveEdit(e: React.FormEvent) {
     e.preventDefault();
+    if (!editing) return;
     if (!name.trim()) {
-      toast.error("กรุณาระบุชื่อบัญชีธนาคารหรือกระเป๋าเงิน");
+      toast.error("กรุณาระบุชื่อบัญชี");
       return;
     }
 
     setSaving(true);
     try {
-      const url = editing
-        ? `/api/finance/wallets/${editing.id}`
-        : "/api/finance/wallets";
-      const method = editing ? "PATCH" : "POST";
-
-      const res = await fetch(url, {
-        method,
+      const res = await fetch(`/api/finance/wallets/${editing.id}`, {
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: name.trim(),
-          color,
-          logoUrl,
           initialBalance: initialBalance || "0",
           isSavings,
         }),
       });
 
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         toast.error(data.error ?? "บันทึกบัญชีไม่สำเร็จ");
         return;
       }
 
-      toast.success(
-        editing ? "แก้ไขบัญชีเรียบร้อยแล้ว" : "เพิ่มบัญชีธนาคารเรียบร้อยแล้ว"
-      );
-      setDialogOpen(false);
+      toast.success("บันทึกการตั้งค่าบัญชีเรียบร้อยแล้ว");
+      setEditing(null);
+      dispatchFinanceUpdated();
       fetchWallets();
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleDelete(id: string) {
+  async function handleDeleteLegacy(id: string) {
     const res = await fetch(`/api/finance/wallets/${id}`, { method: "DELETE" });
     if (res.ok) {
       toast.success("ลบบัญชีเรียบร้อยแล้ว");
+      dispatchFinanceUpdated();
       fetchWallets();
     } else {
       toast.error("ลบบัญชีไม่สำเร็จ");
@@ -281,281 +325,350 @@ export function WalletsManager() {
   }
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0">
-        <div>
-          <CardTitle className="text-base flex items-center gap-2">
-            <Landmark className="size-4" />
-            จัดการบัญชีธนาคาร / กระเป๋าเงิน
-          </CardTitle>
-          <CardDescription>
-            เพิ่ม แก้ไข หรือลบบัญชีธนาคารส่วนตัว (KBank, SCB, กรุงไทย, เงินสด) พร้อมอัปโหลดโลโก้และดูยอดคงเหลือจริง
-          </CardDescription>
-        </div>
-        <Button size="sm" variant="outline" className="gap-1" onClick={openCreate}>
-          <Plus className="size-3.5" />
-          เพิ่มบัญชี
-        </Button>
-      </CardHeader>
+    <div className="space-y-4">
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 gap-2">
+          <div>
+            <CardTitle className="text-base flex items-center gap-2">
+              <Landmark className="size-4" />
+              เลือกบัญชีธนาคารที่ต้องการใช้งาน
+            </CardTitle>
+            <CardDescription>
+              เปิดสวิตช์เลือกธนาคารที่คุณใช้งานจริง พร้อมตั้งยอดเงินและกำหนดบัญชีเงินเก็บส่วนตัว
+            </CardDescription>
+          </div>
+          {isAdmin && (
+            <Link
+              href="/admin/banks"
+              className="text-xs text-primary hover:underline shrink-0"
+            >
+              จัดการธนาคารระบบ →
+            </Link>
+          )}
+        </CardHeader>
 
-      <CardContent className="space-y-3">
-        {loading ? (
-          <p className="text-xs text-muted-foreground">กำลังโหลดบัญชี...</p>
-        ) : (
-          <>
-            <div className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-2 text-xs">
-              <span className="text-muted-foreground">
-                ยอดรวมทุกบัญชี ({wallets.length} บัญชี)
-              </span>
-              <span className="font-bold text-sm tabular-nums">
-                {formatTHB(totalBalance)}
-              </span>
-            </div>
-
-            {wallets.length === 0 ? (
-              <div className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
-                ยังไม่มีบัญชี กดปุ่ม &ldquo;เพิ่มบัญชี&rdquo; เพื่อเริ่มเพิ่มธนาคารหรือเงินสด
+        <CardContent className="space-y-3">
+          {loading ? (
+            <p className="text-xs text-muted-foreground">กำลังโหลดบัญชี...</p>
+          ) : (
+            <>
+              <div className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-2 text-xs">
+                <span className="text-muted-foreground">
+                  ยอดรวมทุกบัญชีที่เปิดใช้งาน ({wallets.length} บัญชี)
+                </span>
+                <span className="font-bold text-sm tabular-nums">
+                  {formatTHB(totalBalance)}
+                </span>
               </div>
-            ) : (
-              <div className="divide-y divide-border rounded-lg border">
-                {wallets.map((w) => (
-                  <div
-                    key={w.id}
-                    className="flex items-center justify-between p-2.5 gap-2"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <WalletAvatar
-                        name={w.name}
-                        color={w.color}
-                        logoUrl={w.logoUrl}
-                        size="md"
-                      />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-sm font-medium truncate">
-                            {w.name}
-                          </span>
-                          {w.isSavings && (
-                            <Badge
-                              variant="secondary"
-                              className="text-[10px] gap-0.5 px-1.5 py-0 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                            >
-                              <PiggyBank className="size-2.5" />
-                              เงินเก็บ
-                            </Badge>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-muted-foreground">
-                          ยอดตั้งต้น {formatTHB(w.initialBalance, { decimals: 0 })}
-                        </div>
-                      </div>
-                    </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
-                      <span
+              {bankCatalog.length === 0 ? (
+                <div className="rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground space-y-2">
+                  <p>ยังไม่มีรายชื่อธนาคารที่เปิดใช้งานในระบบ</p>
+                  {isAdmin && (
+                    <Link
+                      href="/admin/banks"
+                      className="inline-block text-primary hover:underline font-medium"
+                    >
+                      ไปเพิ่มธนาคารและอัปโหลดโลโก้ที่หน้า Admin →
+                    </Link>
+                  )}
+                </div>
+              ) : (
+                <div className="divide-y divide-border rounded-lg border">
+                  {bankCatalog.map((bank) => {
+                    const matched = walletByBankId.get(bank.id);
+                    const isEnabled = Boolean(matched);
+                    const isBusy = togglingBankId === bank.id;
+
+                    return (
+                      <div
+                        key={bank.id}
                         className={cn(
-                          "text-sm font-semibold tabular-nums mr-1",
-                          Number(w.currentBalance) < 0
-                            ? "text-rose-600 dark:text-rose-400"
-                            : "text-foreground"
+                          "flex flex-col sm:flex-row sm:items-center justify-between p-3 gap-2.5",
+                          !isEnabled && "opacity-75"
                         )}
                       >
-                        {formatTHB(w.currentBalance)}
-                      </span>
-                      {(w.userId === user?.id || isAdmin) && (
-                        <>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            className="h-7 px-2 text-[11px] gap-1"
-                            onClick={() => openAdjust(w)}
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <WalletAvatar
+                            name={matched?.name ?? bank.name}
+                            color={bank.color}
+                            logoUrl={bank.logoUrl}
+                            size="md"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-sm font-medium truncate">
+                                {matched?.name ?? bank.name}
+                              </span>
+                              {matched?.isSavings && (
+                                <Badge
+                                  variant="secondary"
+                                  className="text-[10px] gap-0.5 px-1.5 py-0 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                >
+                                  <PiggyBank className="size-2.5" />
+                                  เงินเก็บ
+                                </Badge>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-muted-foreground">
+                              {matched
+                                ? `ยอดตั้งต้น ${formatTHB(matched.initialBalance, { decimals: 0 })}`
+                                : "ยังไม่ได้เปิดใช้งาน"}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                          {matched && (
+                            <span
+                              className={cn(
+                                "text-sm font-semibold tabular-nums",
+                                Number(matched.currentBalance) < 0
+                                  ? "text-rose-600 dark:text-rose-400"
+                                  : matched.isSavings
+                                    ? "text-emerald-600 dark:text-emerald-400"
+                                    : "text-foreground"
+                              )}
+                            >
+                              {formatTHB(matched.currentBalance)}
+                            </span>
+                          )}
+
+                          <div className="flex items-center gap-1.5">
+                            {matched && (
+                              <>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-7 px-2 text-[11px] gap-1"
+                                  onClick={() => openAdjust(matched)}
+                                >
+                                  <Scale className="size-3" />
+                                  ปรับยอด
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="size-7"
+                                  aria-label="ตั้งค่าบัญชี"
+                                  onClick={() => openEdit(matched)}
+                                >
+                                  <Pencil className="size-3.5" />
+                                </Button>
+                              </>
+                            )}
+                            <Switch
+                              checked={isEnabled}
+                              disabled={isBusy}
+                              onCheckedChange={(checked) =>
+                                handleToggleBank(bank, checked)
+                              }
+                              aria-label={`เปิด/ปิด ${bank.name}`}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Legacy Personal Wallets (created before Bank Catalog) */}
+      {legacyWallets.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm">
+              บัญชีเดิมของคุณ ({legacyWallets.length})
+            </CardTitle>
+            <CardDescription className="text-xs">
+              บัญชีที่สร้างไว้ก่อนระบบธนาคารกลาง สามารถใช้งานต่อ ปรับยอด หรือลบออกได้
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="divide-y divide-border rounded-lg border">
+              {legacyWallets.map((w) => (
+                <div
+                  key={w.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 gap-2"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <WalletAvatar
+                      name={w.name}
+                      color={w.color}
+                      logoUrl={w.logoUrl}
+                      size="md"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-sm font-medium truncate">
+                          {w.name}
+                        </span>
+                        {w.isSavings && (
+                          <Badge
+                            variant="secondary"
+                            className="text-[10px] gap-0.5 px-1.5 py-0 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                           >
-                            <Scale className="size-3" />
-                            ปรับยอด
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-7"
-                            aria-label="แก้ไข"
-                            onClick={() => openEdit(w)}
-                          >
-                            <Pencil className="size-3.5" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="size-7 text-destructive hover:text-destructive"
-                            aria-label="ลบ"
-                            onClick={() => handleDelete(w.id)}
-                          >
-                            <Trash2 className="size-3.5" />
-                          </Button>
-                        </>
-                      )}
+                            <PiggyBank className="size-2.5" />
+                            เงินเก็บ
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">
+                        ยอดตั้งต้น {formatTHB(w.initialBalance, { decimals: 0 })}
+                      </div>
                     </div>
                   </div>
-                ))}
-              </div>
-            )}
-          </>
-        )}
-      </CardContent>
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+                  <div className="flex items-center justify-between sm:justify-end gap-1.5 shrink-0">
+                    <span
+                      className={cn(
+                        "text-sm font-semibold tabular-nums mr-1",
+                        Number(w.currentBalance) < 0
+                          ? "text-rose-600 dark:text-rose-400"
+                          : "text-foreground"
+                      )}
+                    >
+                      {formatTHB(w.currentBalance)}
+                    </span>
+                    <div className="flex items-center gap-1 flex-wrap">
+                      {availableBanksToLink.length > 0 && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2 text-[11px] gap-1 border-primary/40 text-primary hover:bg-primary/10"
+                          onClick={() => openLinkDialog(w)}
+                        >
+                          <Link2 className="size-3" />
+                          เชื่อมธนาคารระบบ
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 px-2 text-[11px] gap-1"
+                        onClick={() => openAdjust(w)}
+                      >
+                        <Scale className="size-3" />
+                        ปรับยอด
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-7"
+                        aria-label="แก้ไข"
+                        onClick={() => openEdit(w)}
+                      >
+                        <Pencil className="size-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-7 text-destructive hover:text-destructive"
+                        aria-label="ลบ"
+                        onClick={() => handleDeleteLegacy(w.id)}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Edit Personal Wallet Settings Dialog */}
+      <Dialog
+        open={Boolean(editing)}
+        onOpenChange={(open) => {
+          if (!open) setEditing(null);
+        }}
+      >
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>
-              {editing ? "แก้ไขบัญชีธนาคาร / กระเป๋าเงิน" : "เพิ่มบัญชีธนาคาร / กระเป๋าเงิน"}
-            </DialogTitle>
+            <DialogTitle>ตั้งค่าบัญชีส่วนตัว</DialogTitle>
             <DialogDescription>
-              เลือกจากธนาคารยอดนิยม หรือตั้งชื่อและอัปโหลดรูปโลโก้ธนาคารเองได้
+              ปรับชื่อเรียก ยอดเงินตั้งต้น หรือกำหนดให้เป็นบัญชีเงินเก็บ
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleSave} className="space-y-4">
-            {/* Quick Thai Bank Presets */}
-            {!editing && (
-              <div className="space-y-1.5">
-                <Label className="text-xs">เลือกด่วน (ธนาคารไทย & กระเป๋า)</Label>
-                <div className="flex flex-wrap gap-1.5">
-                  {BANK_PRESETS.map((preset) => (
-                    <button
-                      key={preset.code}
-                      type="button"
-                      onClick={() => {
-                        setName(preset.name);
-                        setColor(preset.color);
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs hover:bg-muted transition-colors"
-                    >
-                      <span
-                        className="size-2.5 rounded-full"
-                        style={{ backgroundColor: preset.color }}
-                      />
-                      {preset.code === "CASH" ? "เงินสด" : preset.code}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Logo Upload + Preview */}
-            <div className="space-y-1.5">
-              <Label>รูปโลโก้ธนาคาร (ไม่บังคับ)</Label>
-              <div className="flex items-center gap-3">
+          {editing && (
+            <form onSubmit={handleSaveEdit} className="space-y-4">
+              <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
                 <WalletAvatar
-                  name={name || "B"}
-                  color={color}
-                  logoUrl={logoUrl}
-                  size="lg"
+                  name={editing.name}
+                  color={editing.color}
+                  logoUrl={editing.logoUrl}
+                  size="md"
                 />
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/gif"
-                    className="hidden"
-                    onChange={handleLogoFileChange}
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="gap-1.5 text-xs"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    <Upload className="size-3.5" />
-                    อัปโหลดโลโก้
-                  </Button>
-                  {logoUrl && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="gap-1 text-xs text-destructive"
-                      onClick={() => setLogoUrl(null)}
-                    >
-                      <X className="size-3.5" />
-                      ลบรูป
-                    </Button>
-                  )}
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold truncate">
+                    {editing.name}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    ยอดคงเหลือปัจจุบัน {formatTHB(editing.currentBalance)}
+                  </div>
                 </div>
               </div>
-              <p className="text-[11px] text-muted-foreground">
-                รองรับ PNG, JPG, WebP (ระบบจะย่อขนาดเป็น 96×96 อัตโนมัติ)
-              </p>
-            </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="wallet-name">ชื่อบัญชี / กระเป๋าเงิน</Label>
-              <Input
-                id="wallet-name"
-                placeholder="เช่น KBank (กสิกรไทย), SCB, กรุงไทย, เงินสด"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="wallet-init">ยอดเงินตั้งต้น (บาท)</Label>
-              <Input
-                id="wallet-init"
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                placeholder="0"
-                value={initialBalance}
-                onChange={(e) => setInitialBalance(e.target.value)}
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2.5">
-              <div className="space-y-0.5">
-                <Label
-                  htmlFor="wallet-is-savings"
-                  className="text-xs font-medium cursor-pointer flex items-center gap-1.5"
-                >
-                  <PiggyBank className="size-3.5 text-emerald-500" />
-                  ตั้งเป็นบัญชีเงินเก็บ (Savings)
-                </Label>
-                <p className="text-[11px] text-muted-foreground">
-                  เมื่อโอนเงินเข้า/ออกจากบัญชีนี้ ระบบจะบันทึกฝาก/ถอนเข้าหน้าเงินเก็บให้อัตโนมัติ
-                </p>
+              <div className="space-y-1.5">
+                <Label htmlFor="wallet-name">ชื่อแสดงผล</Label>
+                <Input
+                  id="wallet-name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
               </div>
-              <Switch
-                id="wallet-is-savings"
-                checked={isSavings}
-                onCheckedChange={setIsSavings}
-              />
-            </div>
 
-            <div className="space-y-1.5">
-              <Label>สีประจำบัญชี (แสดงเมื่อไม่ได้อัปโหลดโลโก้)</Label>
-              <div className="flex flex-wrap gap-2">
-                {COLOR_SWATCHES.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setColor(c)}
-                    className={cn(
-                      "size-6 rounded-full transition-transform",
-                      color === c && "ring-2 ring-offset-2 ring-primary scale-110"
-                    )}
-                    style={{ backgroundColor: c }}
-                    aria-label={c}
-                  />
-                ))}
+              <div className="space-y-1.5">
+                <Label htmlFor="wallet-init">ยอดเงินตั้งต้น (บาท)</Label>
+                <Input
+                  id="wallet-init"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  placeholder="0"
+                  value={initialBalance}
+                  onChange={(e) => setInitialBalance(e.target.value)}
+                />
               </div>
-            </div>
 
-            <Button type="submit" className="w-full" disabled={saving}>
-              {editing ? "บันทึกการแก้ไข" : "เพิ่มบัญชี"}
-            </Button>
-          </form>
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2.5">
+                <div className="space-y-0.5">
+                  <Label
+                    htmlFor="wallet-is-savings"
+                    className="text-xs font-medium cursor-pointer flex items-center gap-1.5"
+                  >
+                    <PiggyBank className="size-3.5 text-emerald-500" />
+                    ตั้งเป็นบัญชีเงินเก็บ (Savings)
+                  </Label>
+                  <p className="text-[11px] text-muted-foreground">
+                    เมื่อโอนเงินเข้า/ออกจากบัญชีนี้ ระบบจะบันทึกฝาก/ถอนเข้าหน้าเงินเก็บให้อัตโนมัติ
+                  </p>
+                </div>
+                <Switch
+                  id="wallet-is-savings"
+                  checked={isSavings}
+                  onCheckedChange={setIsSavings}
+                />
+              </div>
+
+              <Button type="submit" className="w-full" disabled={saving}>
+                บันทึกการตั้งค่า
+              </Button>
+            </form>
+          )}
         </DialogContent>
       </Dialog>
 
@@ -762,6 +875,110 @@ export function WalletsManager() {
           })()}
         </DialogContent>
       </Dialog>
-    </Card>
+
+      {/* Link Legacy Wallet to BankCatalog Dialog */}
+      <Dialog
+        open={Boolean(linking)}
+        onOpenChange={(open) => {
+          if (!open) setLinking(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>เชื่อมบัญชีเดิมเข้ากับธนาคารระบบ</DialogTitle>
+            <DialogDescription>
+              ยอดเงินคงเหลือ ประวัติรายการย้อนหลัง และสถานะเงินเก็บจะอยู่ครบ 100% พร้อมรับรูปโลโก้จากระบบทันที
+            </DialogDescription>
+          </DialogHeader>
+
+          {linking && (() => {
+            const selectedBank = availableBanksToLink.find(
+              (b) => b.id === linkBankId
+            );
+
+            return (
+              <form onSubmit={handleConfirmLink} className="space-y-4">
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 p-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <WalletAvatar
+                      name={linking.name}
+                      color={linking.color}
+                      logoUrl={linking.logoUrl}
+                      size="md"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold truncate">
+                        {linking.name}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        บัญชีเดิมของคุณ
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-sm font-bold tabular-nums shrink-0">
+                    {formatTHB(linking.currentBalance)}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label>เลือกธนาคารระบบที่ต้องการเชื่อม</Label>
+                  <Select
+                    value={linkBankId}
+                    onValueChange={(v) => setLinkBankId(v ?? "")}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue>
+                        {selectedBank ? (
+                          <span className="inline-flex items-center gap-2">
+                            <WalletAvatar
+                              name={selectedBank.name}
+                              color={selectedBank.color}
+                              logoUrl={selectedBank.logoUrl}
+                              size="sm"
+                            />
+                            <span>{selectedBank.name}</span>
+                          </span>
+                        ) : (
+                          "เลือกธนาคารระบบ"
+                        )}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {availableBanksToLink.map((b) => (
+                        <SelectItem key={b.id} value={b.id}>
+                          <span className="inline-flex items-center gap-2">
+                            <WalletAvatar
+                              name={b.name}
+                              color={b.color}
+                              logoUrl={b.logoUrl}
+                              size="sm"
+                            />
+                            <span>{b.name}</span>
+                          </span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setLinking(null)}
+                    disabled={linkingSaving}
+                  >
+                    ยกเลิก
+                  </Button>
+                  <Button type="submit" disabled={linkingSaving || !linkBankId}>
+                    {linkingSaving ? "กำลังเชื่อม..." : "ยืนยันเชื่อมบัญชี"}
+                  </Button>
+                </div>
+              </form>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

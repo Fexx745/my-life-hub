@@ -46,9 +46,21 @@ export interface MockCategory {
   isActive: boolean;
 }
 
+export interface MockBankCatalog {
+  id: string;
+  name: string;
+  color: string | null;
+  logoUrl: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface MockWallet {
   id: string;
   userId: string | null;
+  bankId?: string | null;
   name: string;
   color?: string | null;
   logoUrl?: string | null;
@@ -141,6 +153,7 @@ export interface MockStore {
   users: MockUser[];
   inviteCodes: MockInviteCode[];
   categories: MockCategory[];
+  bankCatalog: MockBankCatalog[];
   wallets: MockWallet[];
   transactions: MockTransaction[];
   monthlyBudgets: MockMonthlyBudget[];
@@ -750,10 +763,44 @@ function createInitialMockStore(): MockStore {
     }
   }
 
+  const bankCatalog: MockBankCatalog[] = [
+    {
+      id: "bank-kbank",
+      name: "KBank (กสิกรไทย)",
+      color: "#138f2d",
+      logoUrl: null,
+      isActive: true,
+      sortOrder: 0,
+      createdAt: isoNow,
+      updatedAt: isoNow,
+    },
+    {
+      id: "bank-scb",
+      name: "SCB (ไทยพาณิชย์)",
+      color: "#4e2a84",
+      logoUrl: null,
+      isActive: true,
+      sortOrder: 1,
+      createdAt: isoNow,
+      updatedAt: isoNow,
+    },
+    {
+      id: "bank-cash",
+      name: "เงินสด",
+      color: "#10b981",
+      logoUrl: null,
+      isActive: true,
+      sortOrder: 2,
+      createdAt: isoNow,
+      updatedAt: isoNow,
+    },
+  ];
+
   return {
     users,
     inviteCodes,
     categories,
+    bankCatalog,
     wallets,
     transactions,
     monthlyBudgets,

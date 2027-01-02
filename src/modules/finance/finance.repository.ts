@@ -1,5 +1,7 @@
 import type {
+  BankCatalogRecord,
   CategoryRecord,
+  CreateBankCatalogInput,
   CreateCategoryInput,
   CreateSubscriptionInput,
   CreateTransactionInput,
@@ -8,6 +10,7 @@ import type {
   SubscriptionRecord,
   TransactionFilter,
   TransactionRecord,
+  UpdateBankCatalogInput,
   UpdateCategoryInput,
   UpdateSubscriptionInput,
   UpdateTransactionInput,
@@ -28,6 +31,18 @@ export interface FinanceRepository {
     input: UpdateCategoryInput
   ): Promise<CategoryRecord | null>;
   deleteCategory(userId: string, id: string): Promise<boolean>;
+  listBankCatalog(includeInactive?: boolean): Promise<BankCatalogRecord[]>;
+  createBankCatalog(input: CreateBankCatalogInput): Promise<BankCatalogRecord>;
+  updateBankCatalog(
+    id: string,
+    input: UpdateBankCatalogInput
+  ): Promise<BankCatalogRecord | null>;
+  deleteBankCatalog(id: string): Promise<boolean>;
+  toggleUserBankWallet(
+    userId: string,
+    bankId: string,
+    active: boolean
+  ): Promise<WalletRecord | null>;
   listWallets(userId: string): Promise<WalletRecord[]>;
   createWallet(
     userId: string | null,

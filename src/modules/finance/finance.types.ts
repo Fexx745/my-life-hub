@@ -12,9 +12,37 @@ export interface CategoryRecord {
   isActive: boolean;
 }
 
+export interface BankCatalogRecord {
+  id: string;
+  name: string;
+  color: string | null;
+  logoUrl: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateBankCatalogInput {
+  name: string;
+  color?: string | null;
+  logoUrl?: string | null;
+  isActive?: boolean;
+  sortOrder?: number;
+}
+
+export interface UpdateBankCatalogInput {
+  name?: string;
+  color?: string | null;
+  logoUrl?: string | null;
+  isActive?: boolean;
+  sortOrder?: number;
+}
+
 export interface WalletRecord {
   id: string;
   userId: string | null;
+  bankId: string | null;
   name: string;
   color: string | null;
   logoUrl: string | null;
@@ -29,6 +57,7 @@ export interface WalletWithBalance extends WalletRecord {
 
 export interface CreateWalletInput {
   name: string;
+  bankId?: string | null;
   color?: string | null;
   logoUrl?: string | null;
   initialBalance?: string;
@@ -37,6 +66,7 @@ export interface CreateWalletInput {
 
 export interface UpdateWalletInput {
   name?: string;
+  bankId?: string | null;
   color?: string | null;
   logoUrl?: string | null;
   initialBalance?: string;

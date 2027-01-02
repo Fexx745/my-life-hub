@@ -494,7 +494,7 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
                 )}
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="cred-username">ชื่อผู้ใช้ (Username)</Label>
+                  <Label htmlFor="cred-username">ชื่อผู้ใช้</Label>
                   <Input
                     id="cred-username"
                     placeholder="Username"
@@ -513,7 +513,7 @@ export function LoginClient({ isMockMode, liffId }: LoginClientProps) {
                     placeholder={
                       authTab === "register"
                         ? "อย่างน้อย 6 ตัวอักษร"
-                        : "กรอกรหัสผ่าน"
+                        : "Password"
                     }
                     autoComplete={
                       authTab === "register" ? "new-password" : "current-password"

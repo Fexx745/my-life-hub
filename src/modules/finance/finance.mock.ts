@@ -4,7 +4,9 @@ import { getMockStore } from "@/lib/mock-store";
 import { toMoneyString } from "@/lib/money";
 import type { FinanceRepository } from "./finance.repository";
 import type {
+  BankCatalogRecord,
   CategoryRecord,
+  CreateBankCatalogInput,
   CreateCategoryInput,
   CreateSubscriptionInput,
   CreateTransactionInput,
@@ -13,6 +15,7 @@ import type {
   SubscriptionRecord,
   TransactionFilter,
   TransactionRecord,
+  UpdateBankCatalogInput,
   UpdateCategoryInput,
   UpdateSubscriptionInput,
   UpdateTransactionInput,
@@ -74,16 +77,114 @@ export class MockFinanceRepository implements FinanceRepository {
     return true;
   }
 
+  async listBankCatalog(includeInactive = false): Promise<BankCatalogRecord[]> {
+    const store = getMockStore();
+    return store.bankCatalog
+      .filter((b) => includeInactive || b.isActive)
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+  }
+
+  async createBankCatalog(
+    input: CreateBankCatalogInput
+  ): Promise<BankCatalogRecord> {
+    const store = getMockStore();
+    const now = nowBangkok().toISOString();
+    const item: BankCatalogRecord = {
+      id: `bank-${randomUUID().slice(0, 8)}`,
+      name: input.name.trim(),
+      color: input.color ?? null,
+      logoUrl: input.logoUrl ?? null,
+      isActive: input.isActive ?? true,
+      sortOrder: input.sortOrder ?? store.bankCatalog.length,
+      createdAt: now,
+      updatedAt: now,
+    };
+    store.bankCatalog.push(item);
+    return item;
+  }
+
+  async updateBankCatalog(
+    id: string,
+    input: UpdateBankCatalogInput
+  ): Promise<BankCatalogRecord | null> {
+    const store = getMockStore();
+    const item = store.bankCatalog.find((b) => b.id === id);
+    if (!item) return null;
+    if (input.name !== undefined) item.name = input.name.trim();
+    if (input.color !== undefined) item.color = input.color;
+    if (input.logoUrl !== undefined) item.logoUrl = input.logoUrl;
+    if (input.isActive !== undefined) item.isActive = input.isActive;
+    if (input.sortOrder !== undefined) item.sortOrder = input.sortOrder;
+    item.updatedAt = nowBangkok().toISOString();
+    return { ...item };
+  }
+
+  async deleteBankCatalog(id: string): Promise<boolean> {
+    const store = getMockStore();
+    const idx = store.bankCatalog.findIndex((b) => b.id === id);
+    if (idx === -1) return false;
+    store.bankCatalog.splice(idx, 1);
+    for (const w of store.wallets) {
+      if (w.bankId === id) w.bankId = null;
+    }
+    return true;
+  }
+
+  async toggleUserBankWallet(
+    userId: string,
+    bankId: string,
+    active: boolean
+  ): Promise<WalletRecord | null> {
+    const store = getMockStore();
+    const bank = store.bankCatalog.find((b) => b.id === bankId);
+    if (!bank) return null;
+
+    const existing = store.wallets.find(
+      (w) => w.userId === userId && w.bankId === bankId
+    );
+    if (existing) {
+      existing.isActive = active;
+      return {
+        ...existing,
+        bankId: existing.bankId ?? null,
+        color: bank.color ?? existing.color ?? null,
+        logoUrl: bank.logoUrl ?? existing.logoUrl ?? null,
+        isSavings: Boolean(existing.isSavings),
+      };
+    }
+
+    if (!active) return null;
+
+    const wallet: WalletRecord = {
+      id: `wallet-${randomUUID().slice(0, 8)}`,
+      userId,
+      bankId: bank.id,
+      name: bank.name,
+      color: bank.color,
+      logoUrl: bank.logoUrl,
+      initialBalance: "0.00",
+      isSavings: false,
+      isActive: true,
+    };
+    store.wallets.push(wallet);
+    return wallet;
+  }
+
   async listWallets(userId: string): Promise<WalletRecord[]> {
     const store = getMockStore();
+    const bankMap = new Map(store.bankCatalog.map((b) => [b.id, b]));
     return store.wallets
       .filter((w) => w.isActive && w.userId === userId)
-      .map((w) => ({
-        ...w,
-        color: w.color ?? null,
-        logoUrl: w.logoUrl ?? null,
-        isSavings: Boolean(w.isSavings),
-      }));
+      .map((w) => {
+        const bank = w.bankId ? bankMap.get(w.bankId) : undefined;
+        return {
+          ...w,
+          bankId: w.bankId ?? null,
+          color: bank?.color ?? w.color ?? null,
+          logoUrl: bank?.logoUrl ?? w.logoUrl ?? null,
+          isSavings: Boolean(w.isSavings),
+        };
+      });
   }
 
   async createWallet(
@@ -94,6 +195,7 @@ export class MockFinanceRepository implements FinanceRepository {
     const wallet: WalletRecord = {
       id: `wallet-${randomUUID().slice(0, 8)}`,
       userId,
+      bankId: input.bankId ?? null,
       name: input.name.trim(),
       color: input.color ?? null,
       logoUrl: input.logoUrl ?? null,
@@ -120,6 +222,7 @@ export class MockFinanceRepository implements FinanceRepository {
     );
     if (!w) return null;
     if (input.name !== undefined) w.name = input.name.trim();
+    if (input.bankId !== undefined) w.bankId = input.bankId;
     if (input.color !== undefined) w.color = input.color;
     if (input.logoUrl !== undefined) w.logoUrl = input.logoUrl;
     if (input.initialBalance !== undefined) {
@@ -130,6 +233,7 @@ export class MockFinanceRepository implements FinanceRepository {
     }
     return {
       ...w,
+      bankId: w.bankId ?? null,
       color: w.color ?? null,
       logoUrl: w.logoUrl ?? null,
       isSavings: Boolean(w.isSavings),

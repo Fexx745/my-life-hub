@@ -20,6 +20,7 @@ const logoUrlSchema = z
 
 const updateWalletSchema = z.object({
   name: z.string().trim().min(1).max(60).optional(),
+  bankId: z.string().nullable().optional(),
   color: z
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)
@@ -54,6 +55,30 @@ export async function PATCH(
   }
 
   const repo = await getFinanceRepository();
+
+  if (parsed.data.bankId) {
+    const [catalog, userWallets] = await Promise.all([
+      repo.listBankCatalog(true),
+      repo.listWallets(user.id),
+    ]);
+    const targetBank = catalog.find((b) => b.id === parsed.data.bankId);
+    if (!targetBank) {
+      return NextResponse.json(
+        { error: "ไม่พบธนาคารระบบที่ต้องการเชื่อม" },
+        { status: 400 }
+      );
+    }
+    const alreadyLinked = userWallets.some(
+      (w) => w.id !== id && w.bankId === parsed.data.bankId
+    );
+    if (alreadyLinked) {
+      return NextResponse.json(
+        { error: `คุณเปิดใช้งาน "${targetBank.name}" อยู่แล้ว` },
+        { status: 400 }
+      );
+    }
+  }
+
   const wallet = await repo.updateWallet(
     user.id,
     id,
